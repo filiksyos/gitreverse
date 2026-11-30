@@ -66,7 +66,7 @@ test("starts a cloud build, authorizes status, and exports the Cursor ZIP", asyn
   t.mock.method(Agent, "get", async () => ({
     runtime: "cloud",
     metadata: { gitreverse_owner: owner },
-    status,
+    // Current cloud agent records omit status. Completion comes from the run.
   }));
   t.mock.method(Agent, "listRuns", async () => ({ items: [{ status }] }));
   const resume = t.mock.method(Agent, "resume", async () => agent);
