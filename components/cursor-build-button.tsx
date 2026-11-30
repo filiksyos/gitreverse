@@ -122,6 +122,7 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
         if (!response.ok || !response.body) return;
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = "";
+        let assistantText = "";
         try {
           for (;;) {
             const { value, done } = await reader.read();
@@ -136,8 +137,10 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
               try {
                 const message = JSON.parse(data);
                 if (type === "assistant" && typeof message.text === "string") {
-                  setProgress(message.text.slice(-1600));
+                  assistantText += message.text;
+                  setProgress(assistantText.slice(-1600));
                 } else if (type === "tool_call" && typeof message.name === "string") {
+                  assistantText = "";
                   setProgress(`Cursor is using ${message.name.replaceAll("_", " ")}…`);
                 }
               } catch {
