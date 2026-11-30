@@ -13,7 +13,7 @@ import {
   HOME_WEBSITE_EXAMPLES,
 } from "@/lib/home-example-repos";
 import { parseGitHubRepoInput } from "@/lib/parse-github-repo";
-import { CursorBuildButton } from "@/components/cursor-build-button";
+import { RepoPromptActions } from "@/components/repo-prompt-actions";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
 import {
   type HistoryEntry,
@@ -519,7 +519,7 @@ export function ReversePromptHome({
                 <h2 className="text-sm font-semibold text-zinc-700">
                   Reverse engineered prompt
                 </h2>
-                <CursorBuildButton prompt={prompt} />
+                <RepoPromptActions prompt={prompt} />
               </div>
               <div className="max-h-[min(70vh,32rem)] overflow-auto rounded-lg border border-zinc-200 bg-white p-4 text-sm leading-relaxed text-zinc-800">
                 <ReactMarkdown
