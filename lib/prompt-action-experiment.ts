@@ -1,5 +1,5 @@
-export const PROMPT_ACTION_START = Date.parse("2026-12-01T03:20:00Z");
-export const PROMPT_ACTION_END = Date.parse("2026-12-08T03:20:00Z");
+export const PROMPT_ACTION_START = Date.parse("2026-11-30T18:40:00Z");
+export const PROMPT_ACTION_END = Date.parse("2026-12-01T03:10:00Z");
 export const PROMPT_ACTION_KEY = "gitreverse:prompt-action-v1";
 
 export type PromptActionArm = "copy" | "build";
