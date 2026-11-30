@@ -50,7 +50,8 @@ test("only repo cards replace the original promotion, retaining the original fal
   assert.match(source, /placement === "repo-card"/);
   assert.match(source, /FounderExperimentSlot fallback=\{original\}/);
   assert.match(source, /const original = <OriginalCodeRabbitBanner/);
-  assert.match(source, /https:\/\/coderabbit.link\/filiksyos-destaw/);
+  assert.match(source, /href=\{CODERABBIT_LINK\}/);
+  assert.match(source, /"\/api\/coderabbit"/);
   assert.match(readFileSync("components/website-reverse-page.tsx", "utf8"), /placement="website-card"/);
 });
 
