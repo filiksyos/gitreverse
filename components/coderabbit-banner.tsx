@@ -3,7 +3,7 @@
 import { track } from "@vercel/analytics";
 import { FounderExperimentSlot } from "@/components/founder-card";
 
-const CODERABBIT_AFFILIATE_URL = "https://coderabbit.link/filiksyos-destaw";
+const CODERABBIT_LINK = "/api/coderabbit";
 const CODERABBIT_ICON_URL =
   "https://www.coderabbit.ai/images/CR_mark_orange.svg";
 
@@ -98,7 +98,7 @@ function OriginalCodeRabbitBanner({
   if (embedded) {
     return (
       <a
-        href={CODERABBIT_AFFILIATE_URL}
+        href={CODERABBIT_LINK}
         target="_blank"
         rel="sponsored noopener noreferrer"
         onClick={trackClick}
@@ -112,7 +112,7 @@ function OriginalCodeRabbitBanner({
 
   return (
     <a
-      href={CODERABBIT_AFFILIATE_URL}
+      href={CODERABBIT_LINK}
       target="_blank"
       rel="sponsored noopener noreferrer"
       onClick={trackClick}

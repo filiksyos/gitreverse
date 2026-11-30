@@ -31,7 +31,8 @@ test("website and codebase reverse both show the original CodeRabbit ad", () => 
   assert.doesNotMatch(website, /Afterpack|afterpack/);
   assert.match(codebase, /CodeRabbitBanner/);
   const banner = readFileSync("components/coderabbit-banner.tsx", "utf8");
-  assert.match(banner, /https:\/\/coderabbit.link\/filiksyos-destaw/);
+  assert.match(banner, /href=\{CODERABBIT_LINK\}/);
+  assert.match(banner, /"\/api\/coderabbit"/);
   assert.match(banner, /Are you gonna build this\?/);
   assert.match(banner, /make sure you review the code using coderabbit/);
   assert.match(banner, /Try free/);
