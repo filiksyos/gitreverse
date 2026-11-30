@@ -109,6 +109,7 @@ export async function GET(request: NextRequest) {
         headers: {
           Authorization: `Basic ${Buffer.from(`${auth.apiKey}:`).toString("base64")}`,
           Accept: "text/event-stream",
+          ...(request.headers.get("Last-Event-ID") ? { "Last-Event-ID": request.headers.get("Last-Event-ID")! } : {}),
         },
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(240_000)]),
         cache: "no-store",

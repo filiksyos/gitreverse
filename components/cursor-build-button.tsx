@@ -113,10 +113,11 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
     if (!id || !token || status !== "building") return;
     const controller = new AbortController();
     let timer: number | undefined;
+    let lastEventId = "";
     async function watch() {
       try {
         const response = await fetch(`/api/build-project?id=${encodeURIComponent(id!)}&stream=1`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${token}`, ...(lastEventId ? { "Last-Event-ID": lastEventId } : {}) },
           signal: controller.signal,
         });
         if (!response.ok || !response.body) return;
@@ -132,6 +133,7 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
             while ((boundary = buffer.indexOf("\n\n")) !== -1) {
               const event = buffer.slice(0, boundary);
               buffer = buffer.slice(boundary + 2);
+              lastEventId = event.split("\n").find((line) => line.startsWith("id:"))?.slice(3).trim() || lastEventId;
               const type = event.split("\n").find((line) => line.startsWith("event:"))?.slice(6).trim();
               const data = event.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
               try {
