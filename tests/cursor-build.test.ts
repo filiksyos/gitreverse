@@ -68,6 +68,7 @@ test("starts a cloud build, authorizes status, and exports the Cursor ZIP", asyn
     metadata: { gitreverse_owner: owner },
     status,
   }));
+  t.mock.method(Agent, "listRuns", async () => ({ items: [{ status }] }));
   const resume = t.mock.method(Agent, "resume", async () => agent);
 
   assert.equal((await POST(request("", undefined, { prompt: "Make a timer" }))).status, 401);
@@ -87,11 +88,11 @@ test("starts a cloud build, authorizes status, and exports the Cursor ZIP", asyn
   assert.equal(resume.mock.callCount(), 0);
   assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "building" });
   status = "error";
-  assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "failed" });
+  assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "failed", progress: "Cursor stopped before completing the project." });
   status = "finished";
-  assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "packaging" });
+  assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "packaging", progress: "Waiting for Cursor to upload the project ZIP…" });
   hasArchive = true;
-  assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "ready" });
+  assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "ready", progress: "Your project ZIP is ready." });
   const download = await GET(request(`?id=${id}&download=1`, "builder"));
   assert.equal(download.headers.get("Cache-Control"), "no-store");
   assert.deepEqual(await download.json(), { url: downloadUrl });

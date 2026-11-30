@@ -37,6 +37,7 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
   const [storageKey, setStorageKey] = useState<string>();
   const [id, setId] = useState<string>();
   const [status, setStatus] = useState<BuildStatus>();
+  const [progress, setProgress] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [check, setCheck] = useState(0);
@@ -77,13 +78,15 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
 
     async function poll() {
       try {
-        const result = await buildRequest<{ status: BuildStatus }>(
+        const result = await buildRequest<{ status: BuildStatus; progress?: string }>(
           path,
           accessToken,
           { signal: controller.signal },
         );
         if (controller.signal.aborted) return;
+        setError("");
         setStatus(result.status);
+        if (result.progress) setProgress(result.progress);
         if (result.status === "building" || (result.status === "packaging" && ++packagingChecks < 6)) {
           timer = window.setTimeout(poll, 5000);
         } else if (result.status === "packaging") {
@@ -94,6 +97,7 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
       } catch (err) {
         if (!controller.signal.aborted) {
           setError(err instanceof Error ? err.message : "Couldn't check build status.");
+          timer = window.setTimeout(poll, 10000);
         }
       }
     }
@@ -104,6 +108,56 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
       window.clearTimeout(timer);
     };
   }, [id, token, check]);
+
+  useEffect(() => {
+    if (!id || !token || status !== "building") return;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    async function watch() {
+      try {
+        const response = await fetch(`/api/build-project?id=${encodeURIComponent(id!)}&stream=1`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal,
+        });
+        if (!response.ok || !response.body) return;
+        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buffer += value;
+            let boundary: number;
+            while ((boundary = buffer.indexOf("\n\n")) !== -1) {
+              const event = buffer.slice(0, boundary);
+              buffer = buffer.slice(boundary + 2);
+              const type = event.split("\n").find((line) => line.startsWith("event:"))?.slice(6).trim();
+              const data = event.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
+              try {
+                const message = JSON.parse(data);
+                if (type === "assistant" && typeof message.text === "string") {
+                  setProgress(message.text.slice(-1600));
+                } else if (type === "tool_call" && typeof message.name === "string") {
+                  setProgress(`Cursor is using ${message.name.replaceAll("_", " ")}…`);
+                }
+              } catch {
+                // Keep reading after an empty or unknown event.
+              }
+            }
+          }
+        } finally {
+          await reader.cancel().catch(() => {});
+          reader.releaseLock();
+        }
+      } catch {
+        // Status polling continues while the native activity stream reconnects.
+      } finally {
+        if (!controller.signal.aborted) timer = window.setTimeout(watch, 5000);
+      }
+    }
+    void watch();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [id, token, status]);
 
   async function onClick() {
     setError("");
@@ -119,6 +173,7 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
         link.rel = "noreferrer";
         link.click();
       } else {
+        setProgress("Starting Cursor…");
         const result = await buildRequest<{ id: string }>("", token, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -136,12 +191,15 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
   }
 
   const pending = status === "building" || status === "packaging";
-  const label = status === "ready" ? "Download ZIP"
-    : pending && !error ? (status === "packaging" ? "Preparing ZIP…" : "Building…")
+  const label = busy ? (status === "ready" ? "Preparing download…" : token ? "Starting Cursor…" : "Opening sign-in…")
+    : !token ? "Sign in to build"
+    : status === "ready" ? "Download ZIP"
+    : pending ? (status === "packaging" ? "Preparing ZIP…" : "Building…")
     : status === "failed" || id ? "Build again" : "Build";
 
   return (
     <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
+      {progress && <p role="status" aria-live="polite" className="max-h-40 w-full max-w-md overflow-auto whitespace-pre-wrap text-left text-xs leading-relaxed text-zinc-600">{progress}</p>}
       {error && <span role="alert" className="max-w-56 text-right text-xs text-red-700">{error}</span>}
       {error && pending && (
         <button type="button" className="text-xs underline" onClick={() => {
@@ -154,8 +212,8 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
       <button
         type="button"
         className={buttonClass}
-        disabled={isLoading || busy || (!!userId && storageKey === undefined) || (pending && !error)}
-        aria-busy={busy || (pending && !error)}
+        disabled={isLoading || busy || (!!userId && storageKey === undefined) || (status === "building") || (status === "packaging" && !error)}
+        aria-busy={busy || (status === "building") || (status === "packaging" && !error)}
         onClick={() => void onClick()}
       >
         {label}

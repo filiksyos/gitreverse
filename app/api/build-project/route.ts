@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { Agent } from "@cursor/sdk";
+import { Agent, CursorSdkError } from "@cursor/sdk";
 import { createClient } from "@supabase/supabase-js";
 import type { NextRequest } from "next/server";
 import { getBearerToken } from "@/lib/auth-request";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const archiveName = "gitreverse-project.zip";
 const maxPromptLength = 60_000;
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       cloud: { repos: [], autoCreatePR: false, metadata: { gitreverse_owner: auth.owner } },
     });
     await agent.send(
-      `Build an original, runnable project from the specification below. Work in a new project directory. Use original branding and assets, and implement the requested functionality. Run the project's relevant checks and include a README with local setup instructions. Do not deploy or publish the project.
+      `Build an original, runnable project from the specification below. Work in a new project directory. Use original branding and assets, and implement the requested functionality. Use your built-in browser to test the product, run the project's relevant checks, and include a README with local setup instructions. Do not deploy or publish the project.
 
 Your final deliverable is /opt/cursor/artifacts/${archiveName}. Create that ZIP with the project source, dependency manifests, lockfile if applicable, and README. Exclude credentials, .env files (except an example containing placeholders), .git, installed dependencies and build caches. Test the ZIP before finishing.
 
@@ -75,7 +75,13 @@ Project specification:
 ${prompt}`,
     );
     return json({ id: agent.agentId, status: "building" }, 202);
-  } catch {
+  } catch (error) {
+    console.error("[cursor-build] Start failed", error instanceof CursorSdkError
+      ? { name: error.name, status: error.status, code: error.code }
+      : { name: error instanceof Error ? error.name : "UnknownError" });
+    if (error instanceof CursorSdkError && error.status === 401) {
+      return failure("The Cursor API key needs updating.", 503);
+    }
     return failure("Cursor couldn't start the build. Try again shortly.", 502);
   }
 }
@@ -92,14 +98,35 @@ export async function GET(request: NextRequest) {
       return failure("Build not found.", 404);
     }
 
-    if (info.status === "error") return json({ status: "failed" });
-    if (info.status !== "finished") return json({ status: "building" });
+    const runs = await Agent.listRuns(id, { runtime: "cloud", apiKey: auth.apiKey, limit: 1 });
+    const run = runs.items[0];
+    if (!run) return json({ status: "building", progress: "Starting Cursor…" });
+    if (run.status === "error" || run.status === "cancelled") {
+      return json({ status: "failed", progress: "Cursor stopped before completing the project." });
+    }
+    if (request.nextUrl.searchParams.get("stream") === "1") {
+      const stream = await fetch(`https://api.cursor.com/v1/agents/${id}/runs/${run.id}/stream`, {
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${auth.apiKey}:`).toString("base64")}`,
+          Accept: "text/event-stream",
+        },
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(240_000)]),
+        cache: "no-store",
+      });
+      if (!stream.ok) return failure("Cursor's activity stream is unavailable.", 502);
+      return new Response(stream.body, {
+        headers: { ...noStore, "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" },
+      });
+    }
+    if (run.status === "running") {
+      return json({ status: "building" });
+    }
 
     await using agent = await Agent.resume(id, { apiKey: auth.apiKey });
     const artifacts = await agent.listArtifacts();
     const artifact = artifacts.find(({ path }) => path.split("/").at(-1) === archiveName);
-    if (!artifact) return json({ status: "packaging" });
-    if (request.nextUrl.searchParams.get("download") !== "1") return json({ status: "ready" });
+    if (!artifact) return json({ status: "packaging", progress: "Waiting for Cursor to upload the project ZIP…" });
+    if (request.nextUrl.searchParams.get("download") !== "1") return json({ status: "ready", progress: "Your project ZIP is ready." });
 
     // Use Cursor's temporary URL so the archive can bypass the app server's response size limit.
     const artifactRequest = new URL(`https://api.cursor.com/v1/agents/${id}/artifacts/download`);
