@@ -13,6 +13,7 @@ import {
   HOME_WEBSITE_EXAMPLES,
 } from "@/lib/home-example-repos";
 import { parseGitHubRepoInput } from "@/lib/parse-github-repo";
+import { copyPromptToClipboard } from "@/lib/copy-prompt-to-clipboard";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
 import {
   type HistoryEntry,
@@ -286,7 +287,7 @@ export function ReversePromptHome({
   async function copyPrompt() {
     if (!prompt) return;
     try {
-      await navigator.clipboard.writeText(prompt);
+      await copyPromptToClipboard(prompt, "repo");
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

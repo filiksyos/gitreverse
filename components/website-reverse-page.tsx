@@ -6,6 +6,7 @@ import { CodeRabbitBanner } from "@/components/coderabbit-banner";
 import { Navbar } from "@/components/navbar";
 import { PromptMarkdown } from "@/components/prompt-markdown";
 import { WebsiteDesignFlavorText } from "@/components/website-design-flavor-text";
+import { copyPromptToClipboard } from "@/lib/copy-prompt-to-clipboard";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
 
 type WebsiteReversePageProps = {
@@ -147,7 +148,7 @@ export function WebsiteReversePage({
   const copyPrompt = async () => {
     if (!prompt) return;
     try {
-      await navigator.clipboard.writeText(prompt);
+      await copyPromptToClipboard(prompt, "website");
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
