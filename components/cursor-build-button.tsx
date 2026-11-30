@@ -26,12 +26,17 @@ async function buildRequest<T>(path: string, token: string, options?: RequestIni
   return data as T;
 }
 
-export function CursorBuildButton({ prompt }: { prompt: string }) {
+type BuildButtonProps = {
+  prompt: string;
+  experiment?: { secondary: boolean; onIntent: () => void };
+};
+
+export function CursorBuildButton({ prompt, experiment }: BuildButtonProps) {
   const { user } = useAuth();
-  return <BuildAction key={JSON.stringify([user?.id, prompt])} prompt={prompt} userId={user?.id} />;
+  return <BuildAction key={JSON.stringify([user?.id, prompt])} prompt={prompt} userId={user?.id} experiment={experiment} />;
 }
 
-function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
+function BuildAction({ prompt, userId, experiment }: BuildButtonProps & { userId?: string }) {
   const { session, isLoading, signInWithGitHub } = useAuth();
   const token = session?.access_token;
   const [storageKey, setStorageKey] = useState<string>();
@@ -165,6 +170,7 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
   }, [id, token, status]);
 
   async function onClick() {
+    if (!id && !status) experiment?.onIntent();
     setError("");
     setBusy(true);
     try {
@@ -197,10 +203,10 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
 
   const pending = status === "building" || status === "packaging";
   const label = busy ? (status === "ready" ? "Preparing download…" : token ? "Starting Cursor…" : "Opening sign-in…")
-    : !token ? "Sign in to build"
+    : !token ? (experiment ? "Build this (sign in)" : "Sign in to build")
     : status === "ready" ? "Download ZIP"
     : pending ? (status === "packaging" ? "Preparing ZIP…" : "Building…")
-    : status === "failed" || id ? "Build again" : "Build";
+    : status === "failed" || id ? "Build again" : experiment ? "Build this" : "Build";
 
   return (
     <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
@@ -216,7 +222,9 @@ function BuildAction({ prompt, userId }: { prompt: string; userId?: string }) {
       )}
       <button
         type="button"
-        className={buttonClass}
+        className={experiment?.secondary
+          ? "rounded border border-zinc-400 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 hover:bg-zinc-100 disabled:opacity-60"
+          : buttonClass}
         disabled={isLoading || busy || (!!userId && storageKey === undefined) || (status === "building") || (status === "packaging" && !error)}
         aria-busy={busy || (status === "building") || (status === "packaging" && !error)}
         onClick={() => void onClick()}
