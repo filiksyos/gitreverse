@@ -6,7 +6,7 @@ import { CodeRabbitBanner } from "@/components/coderabbit-banner";
 import { Navbar } from "@/components/navbar";
 import { PromptMarkdown } from "@/components/prompt-markdown";
 import { WebsiteDesignFlavorText } from "@/components/website-design-flavor-text";
-import { CursorBuildButton } from "@/components/cursor-build-button";
+import { copyPromptToClipboard } from "@/lib/copy-prompt-to-clipboard";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
 
 type WebsiteReversePageProps = {
@@ -36,6 +36,7 @@ export function WebsiteReversePage({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusLine, setStatusLine] = useState("Checking if it's cached…");
+  const [copied, setCopied] = useState(false);
   const started = useRef(false);
   const resultsRef = useRef<HTMLDivElement>(null);
 
@@ -143,6 +144,17 @@ export function WebsiteReversePage({
       resultsRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [prompt]);
+
+  const copyPrompt = async () => {
+    if (!prompt) return;
+    try {
+      await copyPromptToClipboard(prompt, "website");
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -285,7 +297,18 @@ export function WebsiteReversePage({
                 <h2 className="text-sm font-semibold text-zinc-700">
                   Reverse engineered prompt
                 </h2>
-                <CursorBuildButton prompt={prompt} />
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  <div className="group relative">
+                    <div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-zinc-900" />
+                    <button
+                      type="button"
+                      onClick={() => void copyPrompt()}
+                      className="relative z-10 rounded border-[3px] border-zinc-900 bg-[#ffc480] px-3 py-1.5 text-xs font-medium text-zinc-900 transition-transform group-hover:-translate-x-px group-hover:-translate-y-px"
+                    >
+                      {copied ? "Copied!" : "Copy"}
+                    </button>
+                  </div>
+                </div>
               </div>
               <div className="max-h-[min(70vh,32rem)] overflow-auto rounded-lg border border-zinc-200 bg-white p-4 text-sm leading-relaxed text-zinc-800">
                 <PromptMarkdown>{prompt}</PromptMarkdown>
