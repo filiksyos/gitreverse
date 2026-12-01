@@ -1,9 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/contexts/AuthContext";
 
 type BuildStatus = "building" | "packaging" | "ready" | "failed";
+
+const toolActivity: Record<string, string> = {
+  edit_file: "Writing project files",
+  write_file: "Writing project files",
+  read_file: "Reviewing project files",
+  file_search: "Looking through the project",
+  grep_search: "Searching project files",
+  run_terminal_cmd: "Running project commands",
+  web_search: "Looking up documentation",
+  task: "Working on a project task",
+};
 
 const buttonClass =
   "rounded border-[3px] border-zinc-900 bg-[#ffc480] px-3 py-1.5 text-xs font-medium text-zinc-900 shadow-[2px_2px_0_#18181b] hover:-translate-x-px hover:-translate-y-px disabled:cursor-wait disabled:opacity-60";
@@ -22,30 +34,49 @@ async function buildRequest<T>(path: string, token: string, options?: RequestIni
     headers: { ...options?.headers, Authorization: `Bearer ${token}` },
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? "Cursor is unavailable. Try again shortly.");
+  if (!response.ok) throw new Error(data.error ?? "Project builds are unavailable. Try again shortly.");
   return data as T;
 }
 
 type BuildButtonProps = {
   prompt: string;
   experiment?: { secondary: boolean; onIntent: () => void };
+  progressTarget?: HTMLDivElement | null;
+  footer?: ReactNode;
+  children?: (action: ReactNode) => ReactNode;
 };
 
-export function CursorBuildButton({ prompt, experiment }: BuildButtonProps) {
+export function CursorBuildButton(props: BuildButtonProps) {
   const { user } = useAuth();
-  return <BuildAction key={JSON.stringify([user?.id, prompt])} prompt={prompt} userId={user?.id} experiment={experiment} />;
+  return <BuildAction key={JSON.stringify([user?.id, props.prompt])} {...props} userId={user?.id} />;
 }
 
-function BuildAction({ prompt, userId, experiment }: BuildButtonProps & { userId?: string }) {
+function BuildAction({ prompt, userId, experiment, progressTarget, footer, children }: BuildButtonProps & { userId?: string }) {
   const { session, isLoading, signInWithGitHub } = useAuth();
   const token = session?.access_token;
   const [storageKey, setStorageKey] = useState<string>();
   const [id, setId] = useState<string>();
   const [status, setStatus] = useState<BuildStatus>();
-  const [progress, setProgress] = useState("");
+  const [transcript, setTranscript] = useState("");
+  const [activity, setActivity] = useState("");
+  const transcriptRef = useRef<HTMLDivElement>(null);
+  const followTranscript = useRef(true);
+  const streamCursor = useRef<{ id: string; lastEventId: string }>({ id: "", lastEventId: "" });
+
+  useEffect(() => {
+    const log = transcriptRef.current;
+    if (log && followTranscript.current) {
+      log.scrollTop = log.scrollHeight;
+    }
+  }, [transcript]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [check, setCheck] = useState(0);
+  const showBuild = Boolean(status || (busy && token));
+
+  useEffect(() => {
+    if (showBuild) progressTarget?.scrollIntoView({ block: "nearest" });
+  }, [showBuild, progressTarget]);
 
   useEffect(() => {
     if (!userId) return;
@@ -83,7 +114,7 @@ function BuildAction({ prompt, userId, experiment }: BuildButtonProps & { userId
 
     async function poll() {
       try {
-        const result = await buildRequest<{ status: BuildStatus; progress?: string }>(
+        const result = await buildRequest<{ status: BuildStatus }>(
           path,
           accessToken,
           { signal: controller.signal },
@@ -91,13 +122,12 @@ function BuildAction({ prompt, userId, experiment }: BuildButtonProps & { userId
         if (controller.signal.aborted) return;
         setError("");
         setStatus(result.status);
-        if (result.progress) setProgress(result.progress);
         if (result.status === "building" || (result.status === "packaging" && ++packagingChecks < 6)) {
           timer = window.setTimeout(poll, 5000);
         } else if (result.status === "packaging") {
-          setError("Cursor finished without a ZIP. Check again or start a new build.");
+          setError("The build finished without a ZIP. Check again or start a new build.");
         } else if (result.status === "failed") {
-          setError("The Cursor build failed. Try a new build.");
+          setError("The build failed. Try a new build.");
         }
       } catch (err) {
         if (!controller.signal.aborted) {
@@ -115,43 +145,73 @@ function BuildAction({ prompt, userId, experiment }: BuildButtonProps & { userId
   }, [id, token, check]);
 
   useEffect(() => {
-    if (!id || !token || status !== "building") return;
+    if (!id || !token) return;
     const controller = new AbortController();
+    const path = `/api/build-project?id=${encodeURIComponent(id)}&stream=1`;
+    const accessToken = token;
+    if (streamCursor.current.id !== id) streamCursor.current = { id, lastEventId: "" };
+    const cursor = streamCursor.current;
     let timer: number | undefined;
-    let lastEventId = "";
+    let retryDelay = 1000;
+    let finished = false;
+    let needsParagraph = false;
+
     async function watch() {
       try {
-        const response = await fetch(`/api/build-project?id=${encodeURIComponent(id!)}&stream=1`, {
-          headers: { Authorization: `Bearer ${token}`, ...(lastEventId ? { "Last-Event-ID": lastEventId } : {}) },
+        const response = await fetch(path, {
+          headers: { Authorization: `Bearer ${accessToken}`, ...(cursor.lastEventId ? { "Last-Event-ID": cursor.lastEventId } : {}) },
           signal: controller.signal,
         });
+        if ([204, 401, 404].includes(response.status)) {
+          finished = true;
+          return;
+        }
         if (!response.ok || !response.body) return;
+
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = "";
-        let assistantText = "";
         try {
-          for (;;) {
+          while (!finished) {
             const { value, done } = await reader.read();
-            if (done) break;
+            if (done || controller.signal.aborted) break;
             buffer += value;
-            let boundary: number;
-            while ((boundary = buffer.indexOf("\n\n")) !== -1) {
-              const event = buffer.slice(0, boundary);
-              buffer = buffer.slice(boundary + 2);
-              lastEventId = event.split("\n").find((line) => line.startsWith("id:"))?.slice(3).trim() || lastEventId;
-              const type = event.split("\n").find((line) => line.startsWith("event:"))?.slice(6).trim();
-              const data = event.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
+            while (true) {
+              const separator = /\r?\n\r?\n/.exec(buffer);
+              if (!separator) break;
+              const event = buffer.slice(0, separator.index).split(/\r?\n/);
+              buffer = buffer.slice(separator.index + separator[0].length);
+              const eventId = event.find((line) => line.startsWith("id:"))?.slice(3).trim();
+              if (eventId) cursor.lastEventId = eventId;
+              retryDelay = 1000;
+              const type = event.find((line) => line.startsWith("event:"))?.slice(6).trim();
+              if (type === "done") {
+                finished = true;
+                setCheck((value) => value + 1);
+                break;
+              }
+              if (type !== "assistant" && type !== "tool_call" && type !== "result") continue;
+              const data = event.filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
               try {
                 const message = JSON.parse(data);
                 if (type === "assistant" && typeof message.text === "string") {
-                  assistantText += message.text;
-                  setProgress(assistantText.slice(-1600));
-                } else if (type === "tool_call" && typeof message.name === "string") {
-                  assistantText = "";
-                  setProgress(`Cursor is using ${message.name.replaceAll("_", " ")}…`);
+                  const separator = needsParagraph ? "\n\n" : "";
+                  needsParagraph = false;
+                  setTranscript((text) => (text + (text ? separator : "") + message.text).slice(-16_000));
+                } else if (type === "result") {
+                  if (typeof message.text === "string") {
+                    setTranscript((text) => text.trimEnd().endsWith(message.text.trim())
+                      ? text
+                      : [text, message.text].filter(Boolean).join("\n\n").slice(-16_000));
+                  }
+                  finished = true;
+                  setCheck((value) => value + 1);
+                  break;
+                } else if (type === "tool_call" && message.status === "running") {
+                  needsParagraph = true;
+                  if (Object.hasOwn(toolActivity, message.name)) setActivity(toolActivity[message.name]);
                 }
               } catch {
-                // Keep reading after an empty or unknown event.
+                // Unknown or malformed events should not interrupt the stream.
               }
             }
           }
@@ -160,14 +220,18 @@ function BuildAction({ prompt, userId, experiment }: BuildButtonProps & { userId
           reader.releaseLock();
         }
       } catch {
-        // Status polling continues while the native activity stream reconnects.
+        // The cloud build continues if the browser loses its stream.
       } finally {
-        if (!controller.signal.aborted) timer = window.setTimeout(watch, 5000);
+        if (!finished && !controller.signal.aborted) {
+          timer = window.setTimeout(watch, retryDelay);
+          retryDelay = Math.min(retryDelay * 2, 10_000);
+        }
       }
     }
+
     void watch();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [id, token, status]);
+  }, [id, token]);
 
   async function onClick() {
     if (!id && !status) experiment?.onIntent();
@@ -184,7 +248,9 @@ function BuildAction({ prompt, userId, experiment }: BuildButtonProps & { userId
         link.rel = "noreferrer";
         link.click();
       } else {
-        setProgress("Starting Cursor…");
+        followTranscript.current = true;
+        setTranscript("");
+        setActivity("");
         const result = await buildRequest<{ id: string }>("", token, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -195,23 +261,21 @@ function BuildAction({ prompt, userId, experiment }: BuildButtonProps & { userId
         setStatus("building");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't reach Cursor.");
+      setError(err instanceof Error ? err.message : "Couldn't start the build.");
     } finally {
       setBusy(false);
     }
   }
 
   const pending = status === "building" || status === "packaging";
-  const label = busy ? (status === "ready" ? "Preparing download…" : token ? "Starting Cursor…" : "Opening sign-in…")
+  const label = busy ? (status === "ready" ? "Preparing download…" : token ? "Starting build…" : "Opening sign-in…")
     : !token ? (experiment ? "Build this (sign in)" : "Sign in to build")
     : status === "ready" ? "Download ZIP"
     : pending ? (status === "packaging" ? "Preparing ZIP…" : "Building…")
     : status === "failed" || id ? "Build again" : experiment ? "Build this" : "Build";
 
-  return (
-    <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
-      {progress && <p role="status" aria-live="polite" className="max-h-40 w-full max-w-md overflow-auto whitespace-pre-wrap text-left text-xs leading-relaxed text-zinc-600">{progress}</p>}
-      {error && <span role="alert" className="max-w-56 text-right text-xs text-red-700">{error}</span>}
+  const action = (
+    <div className="flex flex-wrap items-center gap-2">
       {error && pending && (
         <button type="button" className="text-xs underline" onClick={() => {
           setError("");
@@ -225,12 +289,54 @@ function BuildAction({ prompt, userId, experiment }: BuildButtonProps & { userId
         className={experiment?.secondary
           ? "rounded border border-zinc-400 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 hover:bg-zinc-100 disabled:opacity-60"
           : buttonClass}
-        disabled={isLoading || busy || (!!userId && storageKey === undefined) || (status === "building") || (status === "packaging" && !error)}
-        aria-busy={busy || (status === "building") || (status === "packaging" && !error)}
+        disabled={isLoading || busy || (!!userId && storageKey === undefined) || status === "building" || (status === "packaging" && !error)}
         onClick={() => void onClick()}
       >
         {label}
       </button>
     </div>
   );
+
+  if (!showBuild) {
+    const controls = <>{action}{error && <p role="alert" className="text-xs text-red-700">{error}</p>}</>;
+    return children ? children(controls) : controls;
+  }
+
+  const statusText = status === "ready" ? "Your project is ready"
+    : status === "failed" ? "Build failed"
+    : status === "packaging" ? "Preparing the project ZIP…"
+    : status === "building" ? "Building your project…" : "Starting build…";
+
+  const panel = (
+    <section aria-label="Project build" className="mt-4 min-w-0 border-t border-zinc-900/20 pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p role="status" className="flex items-center gap-2 text-sm font-semibold text-zinc-800">
+          {(pending || (!status && busy)) && (
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[#d31611] motion-safe:animate-pulse" />
+          )}
+          {statusText}
+        </p>
+        {(!pending || error) && status && action}
+      </div>
+      {status === "building" && activity && <p className="mt-1 text-xs text-zinc-600">{activity}</p>}
+      {transcript && (
+        <div
+          ref={transcriptRef}
+          aria-label="Build transcript"
+          tabIndex={0}
+          onScroll={(event) => {
+            const log = event.currentTarget;
+            followTranscript.current = log.scrollHeight - log.clientHeight - log.scrollTop < 48;
+          }}
+          className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-300 bg-white p-3 text-sm leading-relaxed text-zinc-800"
+        >
+          {transcript.replace(/\bCursor\b/gi, "the builder")}
+        </div>
+      )}
+      {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+      {footer}
+    </section>
+  );
+
+  return progressTarget ? createPortal(panel, progressTarget) : panel;
 }

@@ -37,6 +37,7 @@ export function WebsiteReversePage({
   const [loading, setLoading] = useState(true);
   const [statusLine, setStatusLine] = useState("Checking if it's cached…");
   const started = useRef(false);
+  const [buildProgressTarget, setBuildProgressTarget] = useState<HTMLDivElement | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
   const run = useCallback(async (slug: string, url: string) => {
@@ -169,6 +170,8 @@ export function WebsiteReversePage({
   const displayHost = hostnameOf(currentTargetUrl, currentSlug);
   const isWritingDesign = statusLine === "Writing design.md";
 
+  const buildFooter = <CodeRabbitBanner className="mt-4 w-full" embedded placement="website-card" />;
+
   return (
     <div className="flex min-h-screen flex-col bg-[#FFFDF8] text-zinc-900">
       <Navbar />
@@ -254,6 +257,8 @@ export function WebsiteReversePage({
                 </div>
               ) : null}
 
+              <div ref={setBuildProgressTarget} />
+
               {error ? (
                 <div
                   className="mt-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800"
@@ -274,25 +279,29 @@ export function WebsiteReversePage({
         </div>
 
         {prompt ? (
-          <div
-            ref={resultsRef}
-            data-results
-            className="relative w-full max-w-2xl scroll-mt-24"
-          >
-            <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-xl bg-zinc-900" />
-            <section className="relative z-10 rounded-xl border-[3px] border-zinc-900 bg-[#fafafa] p-6">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-sm font-semibold text-zinc-700">
-                  Reverse engineered prompt
-                </h2>
-                <CursorBuildButton prompt={prompt} />
+          <CursorBuildButton prompt={prompt} progressTarget={buildProgressTarget} footer={buildFooter}>
+            {(buildAction) => (
+              <div
+                ref={resultsRef}
+                data-results
+                className="relative w-full max-w-2xl scroll-mt-24"
+              >
+                <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-xl bg-zinc-900" />
+                <section className="relative z-10 rounded-xl border-[3px] border-zinc-900 bg-[#fafafa] p-6">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-sm font-semibold text-zinc-700">
+                      Reverse engineered prompt
+                    </h2>
+                    {buildAction}
+                  </div>
+                  <div className="max-h-[min(70vh,32rem)] overflow-auto rounded-lg border border-zinc-200 bg-white p-4 text-sm leading-relaxed text-zinc-800">
+                    <PromptMarkdown>{prompt}</PromptMarkdown>
+                  </div>
+                  {buildFooter}
+                </section>
               </div>
-              <div className="max-h-[min(70vh,32rem)] overflow-auto rounded-lg border border-zinc-200 bg-white p-4 text-sm leading-relaxed text-zinc-800">
-                <PromptMarkdown>{prompt}</PromptMarkdown>
-              </div>
-              <CodeRabbitBanner className="mt-4 w-full" embedded placement="website-card" />
-            </section>
-          </div>
+            )}
+          </CursorBuildButton>
         ) : null}
       </main>
     </div>

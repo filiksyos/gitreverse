@@ -27,7 +27,7 @@ async function authorize(request: NextRequest) {
   const apiKey = process.env.CURSOR_API_KEY?.trim();
   const url = process.env.SUPABASE_URL?.trim();
   const key = process.env.SUPABASE_PUBLISHABLE_KEY?.trim();
-  if (!apiKey || !url || !key) return failure("Cursor builds are unavailable.", 503);
+  if (!apiKey || !url || !key) return failure("Project builds are unavailable.", 503);
 
   const auth = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       cloud: { repos: [], autoCreatePR: false, metadata: { gitreverse_owner: auth.owner } },
     });
     await agent.send(
-      `Build an original, runnable project from the specification below. Work in a new project directory. Use original branding and assets, and implement the requested functionality. Use your built-in browser to test the product, run the project's relevant checks, and include a README with local setup instructions. Do not deploy or publish the project.
+      `Build an original, runnable project from the specification below. Work in a new project directory. Use original branding and assets, and implement the requested functionality. Use your built-in browser to test the product, run the project's relevant checks, and include a README with local setup instructions. Do not deploy or publish the project. Give short user-facing updates in your public messages as you begin, build, test, and package the project. During longer steps, tell the user what has changed or what you are checking. Omit provider names, internal tool names, and raw command output from these updates.
 
 Your final deliverable is /opt/cursor/artifacts/${archiveName}. Create that ZIP with the project source, dependency manifests, lockfile if applicable, and README. Exclude credentials, .env files (except an example containing placeholders), .git, installed dependencies and build caches. Test the ZIP before finishing.
 
@@ -80,9 +80,9 @@ ${prompt}`,
       ? { name: error.name, status: error.status, code: error.code }
       : { name: error instanceof Error ? error.name : "UnknownError" });
     if (error instanceof CursorSdkError && error.status === 401) {
-      return failure("The Cursor API key needs updating.", 503);
+      return failure("Project builds are temporarily unavailable.", 503);
     }
-    return failure("Cursor couldn't start the build. Try again shortly.", 502);
+    return failure("Couldn't start the build. Try again shortly.", 502);
   }
 }
 
@@ -100,23 +100,28 @@ export async function GET(request: NextRequest) {
 
     const runs = await Agent.listRuns(id, { runtime: "cloud", apiKey: auth.apiKey, limit: 1 });
     const run = runs.items[0];
-    if (!run) return json({ status: "building", progress: "Starting Cursor…" });
+    const wantsStream = request.nextUrl.searchParams.get("stream") === "1";
+    if (!run && wantsStream) return failure("Build activity is starting.", 503);
+    if (!run) return json({ status: "building", progress: "Starting build…" });
     if (run.status === "error" || run.status === "cancelled") {
-      return json({ status: "failed", progress: "Cursor stopped before completing the project." });
+      if (wantsStream) return new Response(null, { status: 204, headers: noStore });
+      return json({ status: "failed", progress: "The build stopped before completing the project." });
     }
-    if (request.nextUrl.searchParams.get("stream") === "1") {
+    if (wantsStream) {
+      const lastEventId = request.headers.get("Last-Event-ID");
       const stream = await fetch(`https://api.cursor.com/v1/agents/${id}/runs/${run.id}/stream`, {
         headers: {
           Authorization: `Basic ${Buffer.from(`${auth.apiKey}:`).toString("base64")}`,
           Accept: "text/event-stream",
-          ...(request.headers.get("Last-Event-ID") ? { "Last-Event-ID": request.headers.get("Last-Event-ID")! } : {}),
+          ...(lastEventId ? { "Last-Event-ID": lastEventId } : {}),
         },
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(240_000)]),
         cache: "no-store",
       });
-      if (!stream.ok) return failure("Cursor's activity stream is unavailable.", 502);
+      if (stream.status === 410) return new Response(null, { status: 204, headers: noStore });
+      if (!stream.ok) return failure("Build activity is temporarily unavailable.", 502);
       return new Response(stream.body, {
-        headers: { ...noStore, "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" },
+        headers: { "Cache-Control": "no-store, no-transform", "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" },
       });
     }
     if (run.status === "running") {
@@ -126,7 +131,7 @@ export async function GET(request: NextRequest) {
     await using agent = await Agent.resume(id, { apiKey: auth.apiKey });
     const artifacts = await agent.listArtifacts();
     const artifact = artifacts.find(({ path }) => path.split("/").at(-1) === archiveName);
-    if (!artifact) return json({ status: "packaging", progress: "Waiting for Cursor to upload the project ZIP…" });
+    if (!artifact) return json({ status: "packaging", progress: "Preparing the project ZIP…" });
     if (request.nextUrl.searchParams.get("download") !== "1") return json({ status: "ready", progress: "Your project ZIP is ready." });
 
     // Use Cursor's temporary URL so the archive can bypass the app server's response size limit.
@@ -137,13 +142,13 @@ export async function GET(request: NextRequest) {
       cache: "no-store",
       redirect: "error",
     });
-    if (!response.ok) return failure("Cursor couldn't prepare the ZIP download.", 502);
+    if (!response.ok) return failure("Couldn't prepare the ZIP download.", 502);
     const { url } = await response.json();
     if (typeof url !== "string" || new URL(url).protocol !== "https:") {
-      return failure("Cursor returned an invalid download link.", 502);
+      return failure("The ZIP download link is invalid.", 502);
     }
     return json({ url });
   } catch {
-    return failure("Cursor couldn't retrieve this build. Try again shortly.", 502);
+    return failure("Couldn't retrieve this build. Try again shortly.", 502);
   }
 }
