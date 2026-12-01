@@ -14,7 +14,6 @@
     "test:cache-security": "node --conditions=react-server --import tsx --test tests/cache-security*.test.ts"
   },
   "dependencies": {
-    "@cursor/sdk": "1.5.2",
     "@supabase/supabase-js": "^2.101.1",
     "@vercel/analytics": "^2.0.1",
     "context.dev": "^2.5.0",

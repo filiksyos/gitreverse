@@ -13,7 +13,7 @@ import {
   HOME_WEBSITE_EXAMPLES,
 } from "@/lib/home-example-repos";
 import { parseGitHubRepoInput } from "@/lib/parse-github-repo";
-import { CursorBuildButton } from "@/components/cursor-build-button";
+import { copyPromptToClipboard } from "@/lib/copy-prompt-to-clipboard";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
 import {
   type HistoryEntry,
@@ -52,7 +52,7 @@ export function ReversePromptHome({
   const [error, setError] = useState<string | null>(null);
   const [rateLimited, setRateLimited] = useState(false);
   const [prompt, setPrompt] = useState(initialPrompt ?? "");
-  const [buildProgressTarget, setBuildProgressTarget] = useState<HTMLDivElement | null>(null);
+  const [copied, setCopied] = useState(false);
   const resultsRef = useRef<HTMLDivElement | null>(null);
   const autoSubmitStartedRef = useRef(false);
 
@@ -69,6 +69,7 @@ export function ReversePromptHome({
     setError(null);
     setRateLimited(false);
     setPrompt("");
+    setCopied(false);
     setLoading(true);
     try {
       const res = await fetch("/api/reverse-prompt", {
@@ -283,9 +284,16 @@ export function ReversePromptHome({
     return () => cancelAnimationFrame(id);
   }, [prompt]);
 
-  const buildFooter = !loading && (!isHome || homeMode === "codebase") ? (
-    <CodeRabbitBanner className="mt-4 w-full" embedded placement="repo-card" />
-  ) : null;
+  async function copyPrompt() {
+    if (!prompt) return;
+    try {
+      await copyPromptToClipboard(prompt, "repo");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Could not copy to clipboard.");
+    }
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FFFDF8] text-zinc-900">
@@ -427,8 +435,6 @@ export function ReversePromptHome({
                   </div>
                 ) : null}
 
-                <div ref={setBuildProgressTarget} />
-
                 {rateLimited ? (
                   <div
                     className="mt-4 rounded-lg border-[3px] border-amber-400 bg-amber-50 p-4"
@@ -515,87 +521,100 @@ export function ReversePromptHome({
         </div>
 
         {prompt ? (
-          <CursorBuildButton prompt={prompt} progressTarget={buildProgressTarget} footer={buildFooter}>
-            {(buildAction) => (
-              <div
-                ref={resultsRef}
-                data-results
-                className="relative w-full max-w-2xl scroll-mt-24"
-              >
-                <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-xl bg-zinc-900" />
-                <section className="relative z-10 rounded-xl border-[3px] border-zinc-900 bg-[#fafafa] p-6">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-sm font-semibold text-zinc-700">
-                      Reverse engineered prompt
-                    </h2>
-                    {buildAction}
-                  </div>
-                  <div className="max-h-[min(70vh,32rem)] overflow-auto rounded-lg border border-zinc-200 bg-white p-4 text-sm leading-relaxed text-zinc-800">
-                    <ReactMarkdown
-                      components={{
-                        h1: ({ children }) => (
-                          <h1 className="mb-2 mt-4 text-base font-bold first:mt-0">
-                            {children}
-                          </h1>
-                        ),
-                        h2: ({ children }) => (
-                          <h2 className="mb-2 mt-4 text-sm font-bold first:mt-0">
-                            {children}
-                          </h2>
-                        ),
-                        h3: ({ children }) => (
-                          <h3 className="mb-1 mt-3 text-sm font-semibold first:mt-0">
-                            {children}
-                          </h3>
-                        ),
-                        p: ({ children }) => (
-                          <p className="mb-2 last:mb-0">{children}</p>
-                        ),
-                        ul: ({ children }) => (
-                          <ul className="mb-2 ml-4 list-disc space-y-0.5">
-                            {children}
-                          </ul>
-                        ),
-                        ol: ({ children }) => (
-                          <ol className="mb-2 ml-4 list-decimal space-y-0.5">
-                            {children}
-                          </ol>
-                        ),
-                        li: ({ children }) => (
-                          <li className="leading-relaxed">{children}</li>
-                        ),
-                        strong: ({ children }) => (
-                          <strong className="font-semibold">{children}</strong>
-                        ),
-                        em: ({ children }) => (
-                          <em className="italic">{children}</em>
-                        ),
-                        code: ({ children }) => (
-                          <code className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-xs">
-                            {children}
-                          </code>
-                        ),
-                        pre: ({ children }) => (
-                          <pre className="mb-2 overflow-auto rounded bg-zinc-100 p-3 font-mono text-xs">
-                            {children}
-                          </pre>
-                        ),
-                        hr: () => <hr className="my-3 border-zinc-200" />,
-                        blockquote: ({ children }) => (
-                          <blockquote className="border-l-2 border-zinc-300 pl-3 text-zinc-600">
-                            {children}
-                          </blockquote>
-                        ),
-                      }}
+          <div
+            ref={resultsRef}
+            data-results
+            className="relative w-full max-w-2xl scroll-mt-24"
+          >
+            <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-xl bg-zinc-900" />
+            <section className="relative z-10 rounded-xl border-[3px] border-zinc-900 bg-[#fafafa] p-6">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold text-zinc-700">
+                  Reverse engineered prompt
+                </h2>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  <div className="group relative">
+                    <div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-zinc-900" />
+                    <button
+                      type="button"
+                      onClick={copyPrompt}
+                      className="relative z-10 rounded border-[3px] border-zinc-900 bg-[#ffc480] px-3 py-1.5 text-xs font-medium text-zinc-900 transition-transform group-hover:-translate-x-px group-hover:-translate-y-px"
                     >
-                      {prompt}
-                    </ReactMarkdown>
+                      {copied ? "Copied!" : "Copy"}
+                    </button>
                   </div>
-                  {buildFooter}
-                </section>
+                </div>
               </div>
-            )}
-          </CursorBuildButton>
+              <div className="max-h-[min(70vh,32rem)] overflow-auto rounded-lg border border-zinc-200 bg-white p-4 text-sm leading-relaxed text-zinc-800">
+                <ReactMarkdown
+                  components={{
+                    h1: ({ children }) => (
+                      <h1 className="mb-2 mt-4 text-base font-bold first:mt-0">
+                        {children}
+                      </h1>
+                    ),
+                    h2: ({ children }) => (
+                      <h2 className="mb-2 mt-4 text-sm font-bold first:mt-0">
+                        {children}
+                      </h2>
+                    ),
+                    h3: ({ children }) => (
+                      <h3 className="mb-1 mt-3 text-sm font-semibold first:mt-0">
+                        {children}
+                      </h3>
+                    ),
+                    p: ({ children }) => (
+                      <p className="mb-2 last:mb-0">{children}</p>
+                    ),
+                    ul: ({ children }) => (
+                      <ul className="mb-2 ml-4 list-disc space-y-0.5">
+                        {children}
+                      </ul>
+                    ),
+                    ol: ({ children }) => (
+                      <ol className="mb-2 ml-4 list-decimal space-y-0.5">
+                        {children}
+                      </ol>
+                    ),
+                    li: ({ children }) => (
+                      <li className="leading-relaxed">{children}</li>
+                    ),
+                    strong: ({ children }) => (
+                      <strong className="font-semibold">{children}</strong>
+                    ),
+                    em: ({ children }) => (
+                      <em className="italic">{children}</em>
+                    ),
+                    code: ({ children }) => (
+                      <code className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-xs">
+                        {children}
+                      </code>
+                    ),
+                    pre: ({ children }) => (
+                      <pre className="mb-2 overflow-auto rounded bg-zinc-100 p-3 font-mono text-xs">
+                        {children}
+                      </pre>
+                    ),
+                    hr: () => <hr className="my-3 border-zinc-200" />,
+                    blockquote: ({ children }) => (
+                      <blockquote className="border-l-2 border-zinc-300 pl-3 text-zinc-600">
+                        {children}
+                      </blockquote>
+                    ),
+                  }}
+                >
+                  {prompt}
+                </ReactMarkdown>
+              </div>
+              {!loading && (!isHome || homeMode === "codebase") ? (
+                <CodeRabbitBanner
+                  className="mt-4 w-full"
+                  embedded
+                  placement="repo-card"
+                />
+              ) : null}
+            </section>
+          </div>
         ) : null}
       </main>
 
