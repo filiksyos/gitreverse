@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { describeBuildActivity } from "@/lib/build-activity";
 
 type BuildStatus = "building" | "packaging" | "ready" | "failed";
 
@@ -62,6 +61,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, children }: B
   const [startedAt, setStartedAt] = useState<number>();
   const [clock, setClock] = useState(0);
   const [lastUpdate, setLastUpdate] = useState<number>();
+  const [lastPlanning, setLastPlanning] = useState<number>();
   const [connection, setConnection] = useState<"connecting" | "live" | "reconnecting" | "closed">("connecting");
   const transcriptRef = useRef<HTMLDivElement>(null);
   const followTranscript = useRef(true);
@@ -205,11 +205,16 @@ function BuildAction({ prompt, userId, experiment, progressTarget, children }: B
                 setCheck((value) => value + 1);
                 break;
               }
+              if (type === "planning") {
+                setLastPlanning(Date.now());
+                continue;
+              }
               if (type !== "assistant" && type !== "tool_call" && type !== "result") continue;
               const data = event.filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
               try {
                 const message = JSON.parse(data);
                 if (type === "assistant" && typeof message.text === "string") {
+                  setLastPlanning(undefined);
                   const delta = message.text;
                   const newParagraph = needsParagraph;
                   needsParagraph = false;
@@ -235,10 +240,11 @@ function BuildAction({ prompt, userId, experiment, progressTarget, children }: B
                   setCheck((value) => value + 1);
                   break;
                 } else if (type === "tool_call" && typeof message.callId === "string") {
-                  const label = describeBuildActivity(message);
+                  const label = typeof message.label === "string" ? message.label : undefined;
                   const previousLabel = activityLabels.get(message.callId);
                   const text = label ?? previousLabel;
                   if (!text) continue;
+                  setLastPlanning(undefined);
                   activityLabels.set(message.callId, text);
                   const done = message.status === "completed";
                   const callId = message.callId;
@@ -296,6 +302,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, children }: B
         setClock(now);
         setUpdates([]);
         setLastUpdate(undefined);
+        setLastPlanning(undefined);
         setConnection("connecting");
         const result = await buildRequest<{ id: string }>("", token, {
           method: "POST",
@@ -352,6 +359,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, children }: B
     : status === "packaging" ? "Preparing the project ZIP…"
     : status === "building" ? "Building your project" : "Starting build…";
 
+  const planning = lastPlanning !== undefined && clock - lastPlanning < 8000;
   const quietSeconds = lastUpdate ? Math.max(0, Math.floor((clock - lastUpdate) / 1000)) : 0;
   const panel = (
     <section aria-label="Project build" className="mt-4 min-w-0 border-t border-zinc-900/20 pt-4">
@@ -395,9 +403,10 @@ function BuildAction({ prompt, userId, experiment, progressTarget, children }: B
           </ol>
         </div>
       )}
-      {status === "building" && !error && (connection === "reconnecting" || !lastUpdate || quietSeconds >= 12) && (
+      {status === "building" && !error && (connection === "reconnecting" || !lastUpdate || planning || quietSeconds >= 12) && (
         <p className="mt-2 text-xs leading-relaxed text-zinc-600">
           {connection === "reconnecting" ? "Build still active. Reconnecting to live updates…"
+            : planning ? (lastUpdate ? "Working through the next step…" : "Planning the first changes…")
             : !lastUpdate ? "Waiting for the first update…"
             : `Still building · Last update ${quietSeconds}s ago`}
         </p>

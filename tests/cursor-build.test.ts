@@ -46,7 +46,11 @@ test("starts a cloud build, authorizes status, and exports the Cursor ZIP", asyn
     assert.equal(url.origin, "https://api.cursor.com");
     if (url.pathname.endsWith("/stream")) {
       assert.equal(new Headers(options?.headers).get("Last-Event-ID"), "123-0");
-      return new Response('id: 124-0\nevent: assistant\ndata: {"text":"Writing the homepage."}\n\n');
+      return new Response([
+        'id: 124-0\nevent: thinking\ndata: {"text":"Private reasoning"}\n\n',
+        'id: 125-0\nevent: tool_call\ndata: {"name":"run_terminal_cmd","callId":"1","status":"running","args":{"command":"npm run build"},"result":{"stdout":"private output"}}\n\n',
+        'id: 126-0\nevent: assistant\ndata: {"text":"Writing the homepage."}\n\n',
+      ].join(""));
     }
     assert.equal(url.pathname, `/v1/agents/${id}/artifacts/download`);
     assert.equal(url.searchParams.get("path"), zipPath);
@@ -96,7 +100,11 @@ test("starts a cloud build, authorizes status, and exports the Cursor ZIP", asyn
   const stream = await GET(watch);
   assert.match(stream.headers.get("Cache-Control") ?? "", /no-transform/);
   assert.equal(stream.headers.get("Content-Type"), "text/event-stream");
-  assert.match(await stream.text(), /"text":"Writing the homepage."/);
+  const events = await stream.text();
+  assert.match(events, /id: 124-0\nevent: planning/);
+  assert.match(events, /"text":"Writing the homepage."/);
+  assert.match(events, /"label":"Compiling the project"/);
+  assert.doesNotMatch(events, /Private reasoning|private output|npm run build/);
   status = "error";
   assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "failed", progress: "The build stopped before completing the project." });
   status = "finished";

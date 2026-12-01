@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Agent, CursorSdkError } from "@cursor/sdk";
 import { createClient } from "@supabase/supabase-js";
 import type { NextRequest } from "next/server";
+import { publicBuildEvents } from "@/lib/build-event-stream";
 import { getBearerToken } from "@/lib/auth-request";
 
 export const runtime = "nodejs";
@@ -120,7 +121,8 @@ export async function GET(request: NextRequest) {
       });
       if (stream.status === 410) return new Response(null, { status: 204, headers: noStore });
       if (!stream.ok) return failure("Build activity is temporarily unavailable.", 502);
-      return new Response(stream.body, {
+      if (!stream.body) return failure("Build activity is temporarily unavailable.", 502);
+      return new Response(publicBuildEvents(stream.body), {
         headers: { "Cache-Control": "no-store, no-transform", "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" },
       });
     }
