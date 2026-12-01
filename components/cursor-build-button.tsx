@@ -392,7 +392,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, children }: B
           <ol className="divide-y divide-zinc-900/10">
             {updates.map((update, index) => update.kind === "text" ? (
               <li key={`text-${index}`} className="whitespace-pre-wrap break-words py-2 text-sm leading-relaxed text-zinc-800">
-                {update.text.replace(/\bCursor\b/gi, "the builder")}
+                {update.text.replace(/\/opt\/cursor\/artifacts\//gi, "").replace(/\bCursor\b/gi, "the builder")}
               </li>
             ) : (
               <li key={update.id} className="flex items-start gap-2 py-2 text-xs leading-relaxed text-zinc-700">
