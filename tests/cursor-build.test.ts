@@ -44,6 +44,10 @@ test("starts a cloud build, authorizes status, and exports the Cursor ZIP", asyn
       return user ? Response.json({ id: user }) : Response.json({ message: "invalid token" }, { status: 401 });
     }
     assert.equal(url.origin, "https://api.cursor.com");
+    if (url.pathname.endsWith("/stream")) {
+      assert.equal(new Headers(options?.headers).get("Last-Event-ID"), "123-0");
+      return new Response('id: 124-0\nevent: assistant\ndata: {"text":"Writing the homepage."}\n\n');
+    }
     assert.equal(url.pathname, `/v1/agents/${id}/artifacts/download`);
     assert.equal(url.searchParams.get("path"), zipPath);
     assert.equal(authorization, "Basic dGVzdC1rZXk6");
@@ -68,7 +72,7 @@ test("starts a cloud build, authorizes status, and exports the Cursor ZIP", asyn
     metadata: { gitreverse_owner: owner },
     // Current cloud agent records omit status. Completion comes from the run.
   }));
-  t.mock.method(Agent, "listRuns", async () => ({ items: [{ status }] }));
+  t.mock.method(Agent, "listRuns", async () => ({ items: [{ status, id: "run-test" }] }));
   const resume = t.mock.method(Agent, "resume", async () => agent);
 
   assert.equal((await POST(request("", undefined, { prompt: "Make a timer" }))).status, 401);
@@ -87,10 +91,16 @@ test("starts a cloud build, authorizes status, and exports the Cursor ZIP", asyn
   assert.equal((await GET(request(`?id=${id}&download=1`, "other"))).status, 404);
   assert.equal(resume.mock.callCount(), 0);
   assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "building" });
+  const watch = request(`?id=${id}&stream=1`, "builder");
+  watch.headers.set("Last-Event-ID", "123-0");
+  const stream = await GET(watch);
+  assert.match(stream.headers.get("Cache-Control") ?? "", /no-transform/);
+  assert.equal(stream.headers.get("Content-Type"), "text/event-stream");
+  assert.match(await stream.text(), /"text":"Writing the homepage."/);
   status = "error";
-  assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "failed", progress: "Cursor stopped before completing the project." });
+  assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "failed", progress: "The build stopped before completing the project." });
   status = "finished";
-  assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "packaging", progress: "Waiting for Cursor to upload the project ZIP…" });
+  assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "packaging", progress: "Preparing the project ZIP…" });
   hasArchive = true;
   assert.deepEqual(await (await GET(request(`?id=${id}`, "builder"))).json(), { status: "ready", progress: "Your project ZIP is ready." });
   const download = await GET(request(`?id=${id}&download=1`, "builder"));
