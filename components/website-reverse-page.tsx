@@ -6,7 +6,7 @@ import { CodeRabbitBanner } from "@/components/coderabbit-banner";
 import { Navbar } from "@/components/navbar";
 import { PromptMarkdown } from "@/components/prompt-markdown";
 import { WebsiteDesignFlavorText } from "@/components/website-design-flavor-text";
-import { CursorBuildButton } from "@/components/cursor-build-button";
+import { copyPromptToClipboard } from "@/lib/copy-prompt-to-clipboard";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
 
 type WebsiteReversePageProps = {
@@ -36,8 +36,8 @@ export function WebsiteReversePage({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusLine, setStatusLine] = useState("Checking if it's cached…");
+  const [copied, setCopied] = useState(false);
   const started = useRef(false);
-  const [buildProgressTarget, setBuildProgressTarget] = useState<HTMLDivElement | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
   const run = useCallback(async (slug: string, url: string) => {
@@ -145,6 +145,17 @@ export function WebsiteReversePage({
     }
   }, [prompt]);
 
+  const copyPrompt = async () => {
+    if (!prompt) return;
+    try {
+      await copyPromptToClipboard(prompt, "website");
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
@@ -169,8 +180,6 @@ export function WebsiteReversePage({
 
   const displayHost = hostnameOf(currentTargetUrl, currentSlug);
   const isWritingDesign = statusLine === "Writing design.md";
-
-  const buildFooter = <CodeRabbitBanner className="mt-4 w-full" embedded placement="website-card" />;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FFFDF8] text-zinc-900">
@@ -257,8 +266,6 @@ export function WebsiteReversePage({
                 </div>
               ) : null}
 
-              <div ref={setBuildProgressTarget} />
-
               {error ? (
                 <div
                   className="mt-4 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800"
@@ -279,29 +286,36 @@ export function WebsiteReversePage({
         </div>
 
         {prompt ? (
-          <CursorBuildButton prompt={prompt} progressTarget={buildProgressTarget} footer={buildFooter}>
-            {(buildAction) => (
-              <div
-                ref={resultsRef}
-                data-results
-                className="relative w-full max-w-2xl scroll-mt-24"
-              >
-                <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-xl bg-zinc-900" />
-                <section className="relative z-10 rounded-xl border-[3px] border-zinc-900 bg-[#fafafa] p-6">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-sm font-semibold text-zinc-700">
-                      Reverse engineered prompt
-                    </h2>
-                    {buildAction}
+          <div
+            ref={resultsRef}
+            data-results
+            className="relative w-full max-w-2xl scroll-mt-24"
+          >
+            <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-xl bg-zinc-900" />
+            <section className="relative z-10 rounded-xl border-[3px] border-zinc-900 bg-[#fafafa] p-6">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold text-zinc-700">
+                  Reverse engineered prompt
+                </h2>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  <div className="group relative">
+                    <div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-zinc-900" />
+                    <button
+                      type="button"
+                      onClick={() => void copyPrompt()}
+                      className="relative z-10 rounded border-[3px] border-zinc-900 bg-[#ffc480] px-3 py-1.5 text-xs font-medium text-zinc-900 transition-transform group-hover:-translate-x-px group-hover:-translate-y-px"
+                    >
+                      {copied ? "Copied!" : "Copy"}
+                    </button>
                   </div>
-                  <div className="max-h-[min(70vh,32rem)] overflow-auto rounded-lg border border-zinc-200 bg-white p-4 text-sm leading-relaxed text-zinc-800">
-                    <PromptMarkdown>{prompt}</PromptMarkdown>
-                  </div>
-                  {buildFooter}
-                </section>
+                </div>
               </div>
-            )}
-          </CursorBuildButton>
+              <div className="max-h-[min(70vh,32rem)] overflow-auto rounded-lg border border-zinc-200 bg-white p-4 text-sm leading-relaxed text-zinc-800">
+                <PromptMarkdown>{prompt}</PromptMarkdown>
+              </div>
+              <CodeRabbitBanner className="mt-4 w-full" embedded placement="website-card" />
+            </section>
+          </div>
         ) : null}
       </main>
     </div>
