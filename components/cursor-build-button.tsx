@@ -44,7 +44,6 @@ type BuildButtonProps = {
   prompt: string;
   experiment?: { secondary: boolean; onIntent: () => void };
   progressTarget?: HTMLDivElement | null;
-  footer?: ReactNode;
   children?: (action: ReactNode) => ReactNode;
 };
 
@@ -53,7 +52,7 @@ export function CursorBuildButton(props: BuildButtonProps) {
   return <BuildAction key={JSON.stringify([user?.id, props.prompt])} {...props} userId={user?.id} />;
 }
 
-function BuildAction({ prompt, userId, experiment, progressTarget, footer, children }: BuildButtonProps & { userId?: string }) {
+function BuildAction({ prompt, userId, experiment, progressTarget, children }: BuildButtonProps & { userId?: string }) {
   const { session, isLoading, signInWithGitHub } = useAuth();
   const token = session?.access_token;
   const [storageKey, setStorageKey] = useState<string>();
@@ -353,6 +352,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
     : status === "packaging" ? "Preparing the project ZIP…"
     : status === "building" ? "Building your project" : "Starting build…";
 
+  const quietSeconds = lastUpdate ? Math.max(0, Math.floor((clock - lastUpdate) / 1000)) : 0;
   const panel = (
     <section aria-label="Project build" className="mt-4 min-w-0 border-t border-zinc-900/20 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -395,15 +395,14 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
           </ol>
         </div>
       )}
-      {status === "building" && !error && (
+      {status === "building" && !error && (connection === "reconnecting" || !lastUpdate || quietSeconds >= 12) && (
         <p className="mt-2 text-xs leading-relaxed text-zinc-600">
           {connection === "reconnecting" ? "Build still active. Reconnecting to live updates…"
-            : lastUpdate && clock - lastUpdate >= 12_000 ? `Build still active · Last update ${formatElapsed(clock - lastUpdate)} ago`
-            : !lastUpdate ? "Waiting for the first update…" : "Live updates"}
+            : !lastUpdate ? "Waiting for the first update…"
+            : `Still building · Last update ${quietSeconds}s ago`}
         </p>
       )}
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
-      {footer}
     </section>
   );
 

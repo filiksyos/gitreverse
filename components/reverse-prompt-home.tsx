@@ -515,7 +515,7 @@ export function ReversePromptHome({
         </div>
 
         {prompt ? (
-          <CursorBuildButton prompt={prompt} progressTarget={buildProgressTarget} footer={buildFooter}>
+          <CursorBuildButton prompt={prompt} progressTarget={buildProgressTarget}>
             {(buildAction) => (
               <div
                 ref={resultsRef}
