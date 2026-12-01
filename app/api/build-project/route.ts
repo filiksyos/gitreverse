@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       cloud: { repos: [], autoCreatePR: false, metadata: { gitreverse_owner: auth.owner } },
     });
     await agent.send(
-      `Build an original, runnable project from the specification below. Work in a new project directory. Use original branding and assets, and implement the requested functionality. Use your built-in browser to test the product, run the project's relevant checks, and include a README with local setup instructions. Do not deploy or publish the project. Give short user-facing updates in your public messages as you begin, build, test, and package the project. During longer steps, tell the user what has changed or what you are checking. Omit provider names, internal tool names, and raw command output from these updates.
+      `Build an original, runnable project from the specification below. Work in a new project directory. Use original branding and assets, and implement the requested functionality. Use your built-in browser to test the product, run the project's relevant checks, and include a README with local setup instructions. Do not deploy or publish the project. Give short user-facing updates in your public messages as you begin, build, test, and package the project. Start with one sentence describing what you will make. During longer steps, tell the user what has changed or what you are checking before starting another long operation. Omit provider names, internal tool names, and raw command output from these updates.
 
 Your final deliverable is /opt/cursor/artifacts/${archiveName}. Create that ZIP with the project source, dependency manifests, lockfile if applicable, and README. Exclude credentials, .env files (except an example containing placeholders), .git, installed dependencies and build caches. Test the ZIP before finishing.
 
@@ -125,7 +125,7 @@ export async function GET(request: NextRequest) {
       });
     }
     if (run.status === "running") {
-      return json({ status: "building" });
+      return json({ status: "building", startedAt: run.createdAt });
     }
 
     await using agent = await Agent.resume(id, { apiKey: auth.apiKey });

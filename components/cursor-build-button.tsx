@@ -3,19 +3,21 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import { describeBuildActivity } from "@/lib/build-activity";
 
 type BuildStatus = "building" | "packaging" | "ready" | "failed";
 
-const toolActivity: Record<string, string> = {
-  edit_file: "Writing project files",
-  write_file: "Writing project files",
-  read_file: "Reviewing project files",
-  file_search: "Looking through the project",
-  grep_search: "Searching project files",
-  run_terminal_cmd: "Running project commands",
-  web_search: "Looking up documentation",
-  task: "Working on a project task",
+type BuildUpdate = { kind: "text"; text: string } | {
+  kind: "activity";
+  id: string;
+  text: string;
+  done: boolean;
 };
+
+function formatElapsed(ms: number) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
 
 const buttonClass =
   "rounded border-[3px] border-zinc-900 bg-[#ffc480] px-3 py-1.5 text-xs font-medium text-zinc-900 shadow-[2px_2px_0_#18181b] hover:-translate-x-px hover:-translate-y-px disabled:cursor-wait disabled:opacity-60";
@@ -57,8 +59,11 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
   const [storageKey, setStorageKey] = useState<string>();
   const [id, setId] = useState<string>();
   const [status, setStatus] = useState<BuildStatus>();
-  const [transcript, setTranscript] = useState("");
-  const [activity, setActivity] = useState("");
+  const [updates, setUpdates] = useState<BuildUpdate[]>([]);
+  const [startedAt, setStartedAt] = useState<number>();
+  const [clock, setClock] = useState(0);
+  const [lastUpdate, setLastUpdate] = useState<number>();
+  const [connection, setConnection] = useState<"connecting" | "live" | "reconnecting" | "closed">("connecting");
   const transcriptRef = useRef<HTMLDivElement>(null);
   const followTranscript = useRef(true);
   const streamCursor = useRef<{ id: string; lastEventId: string }>({ id: "", lastEventId: "" });
@@ -68,7 +73,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
     if (log && followTranscript.current) {
       log.scrollTop = log.scrollHeight;
     }
-  }, [transcript]);
+  }, [updates]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [check, setCheck] = useState(0);
@@ -77,6 +82,13 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
   useEffect(() => {
     if (showBuild) progressTarget?.scrollIntoView({ block: "nearest" });
   }, [showBuild, progressTarget]);
+
+  const pending = status === "building" || status === "packaging";
+  useEffect(() => {
+    if (!pending && !(busy && token && !status)) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [pending, busy, token, status]);
 
   useEffect(() => {
     if (!userId) return;
@@ -95,6 +107,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
       if (active) {
         setStorageKey(key);
         if (saved) {
+          setClock(Date.now());
           setId(saved);
           setStatus("building");
         }
@@ -114,7 +127,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
 
     async function poll() {
       try {
-        const result = await buildRequest<{ status: BuildStatus }>(
+        const result = await buildRequest<{ status: BuildStatus; startedAt?: number }>(
           path,
           accessToken,
           { signal: controller.signal },
@@ -122,6 +135,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
         if (controller.signal.aborted) return;
         setError("");
         setStatus(result.status);
+        if (result.startedAt) setStartedAt(result.startedAt);
         if (result.status === "building" || (result.status === "packaging" && ++packagingChecks < 6)) {
           timer = window.setTimeout(poll, 5000);
         } else if (result.status === "packaging") {
@@ -155,6 +169,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
     let retryDelay = 1000;
     let finished = false;
     let needsParagraph = false;
+    const activityLabels = new Map<string, string>();
 
     async function watch() {
       try {
@@ -164,9 +179,11 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
         });
         if ([204, 401, 404].includes(response.status)) {
           finished = true;
+          setConnection("closed");
           return;
         }
         if (!response.ok || !response.body) return;
+        setConnection("live");
 
         const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
         let buffer = "";
@@ -194,21 +211,46 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
               try {
                 const message = JSON.parse(data);
                 if (type === "assistant" && typeof message.text === "string") {
-                  const separator = needsParagraph ? "\n\n" : "";
+                  const delta = message.text;
+                  const newParagraph = needsParagraph;
                   needsParagraph = false;
-                  setTranscript((text) => (text + (text ? separator : "") + message.text).slice(-16_000));
+                  setLastUpdate(Date.now());
+                  setUpdates((previous) => {
+                    const last = previous.at(-1);
+                    if (last?.kind === "text" && !newParagraph) {
+                      return [...previous.slice(0, -1), { kind: "text", text: (last.text + delta).slice(-8000) }];
+                    }
+                    return [...previous, { kind: "text" as const, text: delta.slice(-8000) }].slice(-100);
+                  });
                 } else if (type === "result") {
-                  if (typeof message.text === "string") {
-                    setTranscript((text) => text.trimEnd().endsWith(message.text.trim())
-                      ? text
-                      : [text, message.text].filter(Boolean).join("\n\n").slice(-16_000));
+                  if (typeof message.text === "string" && message.text.trim()) {
+                    const text = message.text.trim().slice(-8000);
+                    setUpdates((previous) => {
+                      const last = previous.filter((item) => item.kind === "text").at(-1);
+                      return last?.text.trim().endsWith(text)
+                        ? previous
+                        : [...previous, { kind: "text" as const, text }].slice(-100);
+                    });
                   }
                   finished = true;
                   setCheck((value) => value + 1);
                   break;
-                } else if (type === "tool_call" && message.status === "running") {
+                } else if (type === "tool_call" && typeof message.callId === "string") {
+                  const label = describeBuildActivity(message);
+                  const previousLabel = activityLabels.get(message.callId);
+                  const text = label ?? previousLabel;
+                  if (!text) continue;
+                  activityLabels.set(message.callId, text);
+                  const done = message.status === "completed";
+                  const callId = message.callId;
                   needsParagraph = true;
-                  if (Object.hasOwn(toolActivity, message.name)) setActivity(toolActivity[message.name]);
+                  setLastUpdate(Date.now());
+                  setUpdates((previous) => {
+                    const index = previous.findIndex((item) => item.kind === "activity" && item.id === callId);
+                    const update: BuildUpdate = { kind: "activity", id: callId, text, done };
+                    if (index === -1) return [...previous, update].slice(-100);
+                    return previous.map((item, itemIndex) => itemIndex === index ? update : item);
+                  });
                 }
               } catch {
                 // Unknown or malformed events should not interrupt the stream.
@@ -223,6 +265,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
         // The cloud build continues if the browser loses its stream.
       } finally {
         if (!finished && !controller.signal.aborted) {
+          setConnection("reconnecting");
           timer = window.setTimeout(watch, retryDelay);
           retryDelay = Math.min(retryDelay * 2, 10_000);
         }
@@ -249,8 +292,12 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
         link.click();
       } else {
         followTranscript.current = true;
-        setTranscript("");
-        setActivity("");
+        const now = Date.now();
+        setStartedAt(now);
+        setClock(now);
+        setUpdates([]);
+        setLastUpdate(undefined);
+        setConnection("connecting");
         const result = await buildRequest<{ id: string }>("", token, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -267,7 +314,6 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
     }
   }
 
-  const pending = status === "building" || status === "packaging";
   const label = busy ? (status === "ready" ? "Preparing download…" : token ? "Starting build…" : "Opening sign-in…")
     : !token ? (experiment ? "Build this (sign in)" : "Sign in to build")
     : status === "ready" ? "Download ZIP"
@@ -305,7 +351,7 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
   const statusText = status === "ready" ? "Your project is ready"
     : status === "failed" ? "Build failed"
     : status === "packaging" ? "Preparing the project ZIP…"
-    : status === "building" ? "Building your project…" : "Starting build…";
+    : status === "building" ? "Building your project" : "Starting build…";
 
   const panel = (
     <section aria-label="Project build" className="mt-4 min-w-0 border-t border-zinc-900/20 pt-4">
@@ -317,21 +363,44 @@ function BuildAction({ prompt, userId, experiment, progressTarget, footer, child
           {statusText}
         </p>
         {(!pending || error) && status && action}
+        {pending && !error && startedAt && (
+          <span aria-label="Build elapsed time" className="text-xs tabular-nums text-zinc-600">
+            {formatElapsed(clock - startedAt)}
+          </span>
+        )}
       </div>
-      {status === "building" && activity && <p className="mt-1 text-xs text-zinc-600">{activity}</p>}
-      {transcript && (
+      {updates.length > 0 && (
         <div
           ref={transcriptRef}
-          aria-label="Build transcript"
+          aria-label="Build activity"
+          role="region"
           tabIndex={0}
           onScroll={(event) => {
             const log = event.currentTarget;
             followTranscript.current = log.scrollHeight - log.clientHeight - log.scrollTop < 48;
           }}
-          className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-zinc-300 bg-white p-3 text-sm leading-relaxed text-zinc-800"
+          className="mt-3 max-h-64 overflow-auto rounded-lg border border-zinc-900/20 bg-[#FFFCF5] px-3 py-2"
         >
-          {transcript.replace(/\bCursor\b/gi, "the builder")}
+          <ol className="divide-y divide-zinc-900/10">
+            {updates.map((update, index) => update.kind === "text" ? (
+              <li key={`text-${index}`} className="whitespace-pre-wrap break-words py-2 text-sm leading-relaxed text-zinc-800">
+                {update.text.replace(/\bCursor\b/gi, "the builder")}
+              </li>
+            ) : (
+              <li key={update.id} className="flex items-start gap-2 py-2 text-xs leading-relaxed text-zinc-700">
+                <span aria-hidden="true" className="min-w-3 text-center">{update.done ? "✓" : "•"}</span>
+                <span className="min-w-0 break-words">{update.text}</span>
+              </li>
+            ))}
+          </ol>
         </div>
+      )}
+      {status === "building" && !error && (
+        <p className="mt-2 text-xs leading-relaxed text-zinc-600">
+          {connection === "reconnecting" ? "Build still active. Reconnecting to live updates…"
+            : lastUpdate && clock - lastUpdate >= 12_000 ? `Build still active · Last update ${formatElapsed(clock - lastUpdate)} ago`
+            : !lastUpdate ? "Waiting for the first update…" : "Live updates"}
+        </p>
       )}
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
       {footer}
