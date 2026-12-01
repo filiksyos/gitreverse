@@ -13,6 +13,8 @@ import {
   HOME_WEBSITE_EXAMPLES,
 } from "@/lib/home-example-repos";
 import { parseGitHubRepoInput } from "@/lib/parse-github-repo";
+import { RepoPromptCta } from "@/components/repo-prompt-cta";
+import { REPO_CTA_START } from "@/lib/prompt-cta";
 import { copyPromptToClipboard } from "@/lib/copy-prompt-to-clipboard";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
 import {
@@ -532,18 +534,11 @@ export function ReversePromptHome({
                 <h2 className="text-sm font-semibold text-zinc-700">
                   Reverse engineered prompt
                 </h2>
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                  <div className="group relative">
-                    <div className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-zinc-900" />
-                    <button
-                      type="button"
-                      onClick={copyPrompt}
-                      className="relative z-10 rounded border-[3px] border-zinc-900 bg-[#ffc480] px-3 py-1.5 text-xs font-medium text-zinc-900 transition-transform group-hover:-translate-x-px group-hover:-translate-y-px"
-                    >
-                      {copied ? "Copied!" : "Copy"}
-                    </button>
-                  </div>
-                </div>
+                <RepoPromptCta
+                  startsAt={REPO_CTA_START}
+                  copied={copied}
+                  onCopy={copyPrompt}
+                />
               </div>
               <div className="max-h-[min(70vh,32rem)] overflow-auto rounded-lg border border-zinc-200 bg-white p-4 text-sm leading-relaxed text-zinc-800">
                 <ReactMarkdown
