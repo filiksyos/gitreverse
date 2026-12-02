@@ -15,8 +15,7 @@ const tone: Record<Platform, string> = {
 const submitHref = "mailto:contact@gitmvp.com?subject=" + encodeURIComponent("GitReverse Community post submission") +
   "&body=" + encodeURIComponent("Public post URL:\n\nCreator name or handle:\n\nWhat did you make or share with GitReverse?\n");
 
-function PostCard({ post }: { post: CommunityPost }) {
-  const [open, setOpen] = useState(false);
+function PostCard({ post, featured = false }: { post: CommunityPost; featured?: boolean }) {
   const src = post.embed && embedSource(post.embed);
   const kind = post.embed?.kind;
   const info = { post: post.id, platform: post.platform };
@@ -36,32 +35,23 @@ function PostCard({ post }: { post: CommunityPost }) {
         </div>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-bold">
-        {src && (
-          <button type="button" aria-expanded={open} aria-controls={`embed-${post.id}`}
-            onClick={() => {
-              if (!open) track("Community Embed Opened", info);
-              setOpen(!open);
-            }}
-            className="cursor-pointer rounded-lg border-2 border-zinc-900 bg-[#ffc480] px-3 py-2 hover:bg-[#ffb86a] focus-visible:outline-2 focus-visible:outline-offset-2">
-            {open ? "Hide embed" : post.platform === "YouTube" ? "Watch here" : "Load embed"}
-          </button>
-        )}
         <a href={post.url} target="_blank" rel="noopener noreferrer" onClick={() => track("Community Original Opened", info)}
           className="inline-flex min-h-10 items-center underline decoration-zinc-400 underline-offset-4 hover:decoration-zinc-900">
           Open original <span className="ml-1" aria-hidden="true">↗</span>
         </a>
       </div>
-      {src && <div id={`embed-${post.id}`} hidden={!open}>
-        {open && <>
+      {src && (
+        <>
           <iframe key={src} title={`${post.title} on ${post.platform}`} src={src}
+            loading={featured ? "eager" : "lazy"}
             referrerPolicy={post.platform === "YouTube" ? "strict-origin-when-cross-origin" : "no-referrer"}
             allow={post.platform === "YouTube" ? "encrypted-media; picture-in-picture; fullscreen" : "fullscreen"}
             allowFullScreen
             className={`mx-auto mt-4 block w-full rounded-lg border border-zinc-200 bg-zinc-50 ${kind === "youtube" ? "aspect-video" : kind === "youtubeShort" ? "aspect-[9/16] max-w-[320px]" : kind === "instagram" ? "h-[560px] sm:h-[600px]" : "h-[480px]"}`}
           />
           <p className="mt-2 text-xs text-zinc-600">Preview from {post.platform}. If it doesn’t load, use “Open original.”</p>
-        </>}
-      </div>}
+        </>
+      )}
     </article>
   );
 }
@@ -85,7 +75,7 @@ export function CommunityFeed() {
       {filter === "All" && <section aria-labelledby="community-spotlight" className="space-y-4">
         <h2 id="community-spotlight" className="text-2xl font-extrabold tracking-tight">In the spotlight</h2>
         <div className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {spotlight.map((post) => <PostCard key={post.id} post={post} />)}
+          {spotlight.map((post) => <PostCard key={post.id} post={post} featured />)}
         </div>
       </section>}
       <section aria-labelledby="community-more" className="space-y-4">
@@ -103,7 +93,7 @@ export function CommunityFeed() {
           {shown.map((post) => <PostCard key={`list-${post.id}`} post={post} />)}
         </div>
       </section>
-      <p className="border-t border-zinc-200 pt-5 text-sm text-zinc-600">View and like counts, where shown, are public snapshots from Dec 2, 2026. Social previews only load when you open them.</p>
+      <p className="border-t border-zinc-200 pt-5 text-sm text-zinc-600">View and like counts, where shown, are public snapshots from Dec 2, 2026. Social previews are provided by their respective platforms.</p>
     </>
   );
 }
