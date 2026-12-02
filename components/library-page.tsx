@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { track } from "@vercel/analytics";
 import { Navbar } from "@/components/navbar";
 import type { LibraryEntry, LibraryEntryKind, LibraryResult, SortOption } from "@/lib/library-types";
 
@@ -166,6 +167,10 @@ export function LibraryPage({
           <p className="max-w-lg text-lg text-zinc-600">
             Reverse-engineered prompts from GitHub repositories and live websites.
           </p>
+          <Link href="/community" onClick={() => track("Library Community Clicked")}
+            className="mt-2 inline-flex items-center gap-2 rounded-lg border-2 border-zinc-900 bg-[#ffc480] px-3 py-2 text-sm font-bold shadow-[3px_3px_0_#18181b] hover:bg-[#ffb86a]">
+            Community posts <span aria-hidden="true">↗</span>
+          </Link>
         </div>
 
         {/* Search + Sort */}
