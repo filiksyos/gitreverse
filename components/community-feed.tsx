@@ -5,10 +5,11 @@ import { track } from "@vercel/analytics";
 import { useState } from "react";
 import { communityPosts, embedSource, type CommunityPost, type Platform } from "@/lib/community-posts";
 
-const filters = ["All", "X", "Instagram", "YouTube", "LinkedIn", "GitHub"] as const;
+const filters = ["All", "X", "Instagram", "YouTube", "LinkedIn", "TikTok", "Telegram", "GitHub"] as const;
 const tone: Record<Platform, string> = {
   X: "bg-zinc-900 text-white", Instagram: "bg-[#ffe1f2] text-zinc-900",
   YouTube: "bg-[#ffdcd7] text-zinc-900", LinkedIn: "bg-[#e1edff] text-zinc-900",
+  TikTok: "bg-zinc-900 text-white", Telegram: "bg-[#d9f0ff] text-zinc-900",
   GitHub: "bg-[#e9e6fb] text-zinc-900",
 };
 
@@ -47,7 +48,7 @@ function PostCard({ post, featured = false }: { post: CommunityPost; featured?: 
             referrerPolicy={post.platform === "YouTube" ? "strict-origin-when-cross-origin" : "no-referrer"}
             allow={post.platform === "YouTube" ? "encrypted-media; picture-in-picture; fullscreen" : "fullscreen"}
             allowFullScreen
-            className={`mx-auto mt-4 block w-full rounded-lg border border-zinc-200 bg-zinc-50 ${kind === "youtube" ? "aspect-video" : kind === "youtubeShort" ? "aspect-[9/16] max-w-[320px]" : kind === "instagram" ? "h-[560px] sm:h-[600px]" : "h-[480px]"}`}
+            className={`mx-auto mt-4 block w-full rounded-lg border border-zinc-200 bg-zinc-50 ${kind === "youtube" ? "aspect-video" : (kind === "youtubeShort" || kind === "tiktok") ? "aspect-[9/16] max-w-[320px]" : (kind === "instagram" || kind === "instagramPost") ? "h-[560px] sm:h-[600px]" : "h-[480px]"}`}
           />
           <p className="mt-2 text-xs text-zinc-600">Preview from {post.platform}. If it doesn’t load, use “Open original.”</p>
         </>
@@ -84,7 +85,7 @@ export function CommunityFeed() {
           <div aria-label="Filter posts by platform" role="group" className="flex flex-wrap gap-2">
             {filters.map((value) => (
               <button key={value} type="button" aria-pressed={value === filter} onClick={() => setFilter(value)}
-                className={`cursor-pointer rounded-full border-2 border-zinc-900 px-3 py-1.5 text-sm font-bold ${value === filter ? "bg-zinc-900 text-white" : "bg-white hover:bg-[#fff0cd]"}`}>{value}</button>
+                className={`cursor-pointer rounded-full border-2 border-zinc-900 px-3 py-1.5 text-sm font-bold ${value === filter ? "bg-zinc-900 text-white" : "bg-white hover:bg-[#fff0cd]"}`}>{value} <span className="ml-1 opacity-75">{value === "All" ? communityPosts.length : communityPosts.filter((post) => post.platform === value).length}</span></button>
             ))}
           </div>
         </div>
