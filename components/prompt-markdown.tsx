@@ -8,6 +8,7 @@ function linkifyBareUrls(text: string): string {
 export function PromptMarkdown({ children }: { children: string }) {
   return (
     <ReactMarkdown
+      disallowedElements={["img"]}
       components={{
         h1: ({ children: c }) => (
           <h1 className="mb-2 mt-4 text-base font-bold first:mt-0">{c}</h1>

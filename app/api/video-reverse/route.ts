@@ -22,6 +22,9 @@ export async function POST(request: Request) {
     if (cache.state === "limited") {
       throw new VideoRequestError("The daily limit for new prompts has been reached. Try again tomorrow.", 429);
     }
+    if (cache.state === "monthly_limit") {
+      throw new VideoRequestError("The free monthly allowance for new prompts has been used. Try again next month.", 429);
+    }
     if (cache.state !== "claimed") throw new Error("Unexpected cache state");
 
     claim = { shortcode, lease: cache.lease };

@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 type State =
   | { state: "hit"; prompt: string }
   | { state: "claimed"; lease: string }
-  | { state: "pending" | "limited" | "done" };
+  | { state: "pending" | "limited" | "monthly_limit" | "done" };
 
 export function visitorKey(request: Request) {
   const ip = request.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim() || "unknown";

@@ -1,7 +1,7 @@
 import { APICallError, generateText } from "ai";
 import { VideoRequestError } from "./instagram-video";
 
-const maxVideoBytes = 12 * 1024 * 1024;
+const maxVideoBytes = 14 * 1024 * 1024;
 const instructions = [
   "Create a self-contained prompt that a generative video model can use to recreate this video.",
   "Write directly as production directions in Markdown. Use headings for Overview, Timed shot list, and Audio and dialogue. Do not wrap the answer in a code fence.",
@@ -14,7 +14,7 @@ async function readVideo(video: Response) {
   if (!video.body) throw new VideoRequestError("Instagram returned an empty video.", 502);
   if (Number(video.headers.get("content-length")) > maxVideoBytes) {
     await video.body.cancel();
-    throw new VideoRequestError("Choose an Instagram video under 12 MB.", 413);
+    throw new VideoRequestError("Choose an Instagram video under 14 MB.", 413);
   }
   const reader = video.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -24,7 +24,7 @@ async function readVideo(video: Response) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > maxVideoBytes) throw new VideoRequestError("Choose an Instagram video under 12 MB.", 413);
+      if (size > maxVideoBytes) throw new VideoRequestError("Choose an Instagram video under 14 MB.", 413);
       chunks.push(value);
     }
   } finally {
