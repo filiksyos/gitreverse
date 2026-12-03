@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { PromptMarkdown } from "@/components/prompt-markdown";
 import { parseInstagramReel } from "@/lib/instagram-reel";
 
@@ -17,8 +17,8 @@ const wait = (signal: AbortSignal) => new Promise<void>((resolve, reject) => {
   else signal.addEventListener("abort", abort, { once: true });
 });
 
-export function VideoReverse() {
-  const [url, setUrl] = useState("");
+export function VideoReverse({ initialUrl = "" }: { initialUrl?: string }) {
+  const [url, setUrl] = useState(initialUrl);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -31,10 +31,8 @@ export function VideoReverse() {
     if (prompt) resultRef.current?.focus({ preventScroll: true });
   }, [prompt]);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const generatePrompt = useCallback(async (source: string) => {
     if (requestRef.current) return;
-    const source = url.trim();
     setError("");
     setPrompt("");
     setCopyStatus("");
@@ -77,6 +75,17 @@ export function VideoReverse() {
       requestRef.current = null;
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    if (!initialUrl) return;
+    const frame = requestAnimationFrame(() => void generatePrompt(initialUrl));
+    return () => cancelAnimationFrame(frame);
+  }, [generatePrompt, initialUrl]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void generatePrompt(url.trim());
   }
 
   async function copyPrompt() {
