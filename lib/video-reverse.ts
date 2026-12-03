@@ -7,7 +7,6 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import ffmpegPath from "ffmpeg-static";
-import ffprobe from "@ffprobe-installer/ffprobe";
 import {
   buildAzureOpenAiUrl,
   getAzureOpenAiApiKey,
@@ -60,20 +59,19 @@ async function saveVideo(video: Response, path: string, signal: AbortSignal) {
   }
 }
 
-async function readMedia(path: string, signal: AbortSignal) {
+async function readMedia(ffmpeg: string, path: string, signal: AbortSignal) {
   try {
-    const { stdout } = await run(ffprobe.path, [
-      "-v", "error", ...inputOptions, "-show_entries", "format=duration:stream=codec_type,duration",
-      "-of", "json", "-i", path,
+    // FFmpeg prints MP4 metadata before starting the output. Copy zero seconds to avoid decoding here.
+    const { stderr } = await run(ffmpeg, [
+      "-hide_banner", "-nostdin", ...inputOptions, "-i", path,
+      "-map", "0:v:0", "-t", "0", "-c:v", "copy", "-f", "null", "-",
     ], { signal, timeout: 12_000, windowsHide: true });
-    const data = JSON.parse(stdout) as {
-      format?: { duration?: string };
-      streams?: { codec_type: string; duration?: string }[];
-    };
-    const video = data.streams?.find((stream) => stream.codec_type === "video");
-    const duration = Number(video?.duration) || Number(data.format?.duration);
-    if (!video || !Number.isFinite(duration) || duration <= 0) throw new Error("Missing video stream or duration");
-    return { duration, hasAudio: data.streams?.some((stream) => stream.codec_type === "audio") ?? false };
+    const metadata = stderr.split(/^(?:Stream mapping:|Output #)/m)[0];
+    const time = /^\s*Duration: (\d+):(\d+):(\d+(?:\.\d+)?),/m.exec(metadata);
+    if (!time) throw new Error("Missing video duration");
+    const duration = Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]);
+    if (!Number.isFinite(duration) || duration <= 0) throw new Error("Invalid video duration");
+    return { duration, hasAudio: /^\s*Stream #0:\d+[^\r\n]*: Audio:/m.test(metadata) };
   } catch (error) {
     console.warn("[video-reverse] Video probe failed", error instanceof Error ? error.name : "unknown");
     throw new VideoRequestError("The downloaded file could not be read as an MP4 video.", 422);
@@ -179,7 +177,7 @@ export async function reverseVideo(
   try {
     const source = join(directory, "video.mp4");
     await saveVideo(video, source, signal);
-    const { duration, hasAudio } = await readMedia(source, signal);
+    const { duration, hasAudio } = await readMedia(config.ffmpeg, source, signal);
     if (duration > maxVideoSeconds) throw new VideoRequestError("Prompt generation supports videos up to 5 minutes.", 422);
 
     const ffmpeg = (args: string[]) => run(config.ffmpeg, ["-hide_banner", "-loglevel", "error", "-nostdin", ...args], {
