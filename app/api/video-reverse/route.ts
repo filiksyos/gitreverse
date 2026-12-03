@@ -1,6 +1,6 @@
 import { openInstagramVideo, readReelShortcode, videoErrorResponse, videoNoStore, VideoRequestError } from "@/lib/instagram-video";
 import { videoCache, visitorKey } from "@/lib/video-cache";
-import { geminiKey, reverseVideo } from "@/lib/video-reverse";
+import { reverseVideo } from "@/lib/video-reverse";
 
 export const runtime = "nodejs";
 export const preferredRegion = "iad1";
@@ -10,7 +10,6 @@ export async function POST(request: Request) {
   let claim: { shortcode: string; lease: string } | undefined;
   try {
     const shortcode = await readReelShortcode(request);
-    const key = geminiKey();
     const cache = await videoCache(shortcode, { p_visitor: visitorKey(request) }).catch(() => {
       throw new VideoRequestError("VidReverse is temporarily unavailable. Try again shortly.", 503);
     });
@@ -28,7 +27,7 @@ export async function POST(request: Request) {
     claim = { shortcode, lease: cache.lease };
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(165_000)]);
     const video = await openInstagramVideo(shortcode, signal);
-    const prompt = await reverseVideo(video, key, signal);
+    const prompt = await reverseVideo(video, signal);
     await videoCache(shortcode, { p_lease: cache.lease, p_prompt: prompt });
     claim = undefined;
     return Response.json({ prompt }, { headers: { ...videoNoStore, "X-VidReverse-Cache": "MISS" } });
