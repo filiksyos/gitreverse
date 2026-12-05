@@ -15,7 +15,7 @@ export function VideoReversePage({ initialUrl }: { initialUrl?: string }) {
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center gap-6 px-4 py-12 sm:px-6">
         <div className="flex w-full flex-col items-center text-center">
           <h1 className="text-5xl font-extrabold tracking-tighter sm:text-6xl lg:text-7xl">
-            Reverse into<br />a prompt
+            Video to Prompt
           </h1>
           <p className="mt-4 max-w-xl text-lg text-zinc-600">
             Reverse engineer an Instagram video into an AI prompt.
