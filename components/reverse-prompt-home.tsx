@@ -494,6 +494,13 @@ export function ReversePromptHome({
                 ) : null}
               </form>
             </div>
+            {isHome && (
+              <a href="https://vidreverse.com/?utm_source=gitreverse&utm_medium=referral&utm_campaign=homepage"
+                target="_blank" rel="noopener noreferrer"
+                className="self-center rounded-md border-2 border-zinc-900 bg-white px-3 py-2 text-center text-sm font-semibold shadow-[2px_2px_0_0_#18181b] hover:bg-amber-50">
+                Turn an Instagram Reel into a prompt with VidReverse ↗
+              </a>
+            )}
             {isHome ? (
               <p className="text-center text-sm text-zinc-500">
                 {homeMode === "codebase" ? (
