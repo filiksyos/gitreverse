@@ -7,7 +7,6 @@ import { PROMPT_COPY_SUCCEEDED, type PromptCopyMode } from "@/lib/copy-prompt-to
 
 const CODE_RABBIT_PATH = "/api/coderabbit";
 const SESSION_KEY = "gitreverse:coderabbit-post-copy-modal:v1";
-const DELAY_MS = 1_000;
 const EXPIRY_MS = 15_000;
 let handledInPage = false;
 
@@ -55,10 +54,6 @@ export function CodeRabbitPostCopyModal() {
         return;
       }
       if (document.visibilityState !== "visible") return;
-      if (elapsed < DELAY_MS) {
-        timer = setTimeout(showWhenReady, DELAY_MS - elapsed);
-        return;
-      }
       const active = document.activeElement;
       if (
         (active instanceof HTMLElement && (active.isContentEditable ||
@@ -80,7 +75,7 @@ export function CodeRabbitPostCopyModal() {
       const { mode } = (event as CustomEvent<{ mode: PromptCopyMode }>).detail ?? {};
       if ((mode !== "repo" && mode !== "website") || pending || sessionHandled()) return;
       pending = { mode, url: location.href, at: performance.now() };
-      timer = setTimeout(showWhenReady, DELAY_MS);
+      showWhenReady();
     };
 
     const suppressAfterLink = (event: MouseEvent) => {
