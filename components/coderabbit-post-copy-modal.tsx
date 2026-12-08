@@ -164,7 +164,7 @@ export function CodeRabbitPostCopyModal() {
             rel="sponsored noopener noreferrer"
             onClick={clickPartner}
             onAuxClick={clickPartner}
-            className="inline-flex min-h-11 items-center rounded-lg border-2 border-zinc-900 bg-[#ffdfd1] px-4 text-sm font-bold hover:bg-[#ffceba] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+            className="inline-flex min-h-11 items-center rounded-lg border-2 border-zinc-900 bg-[#FF570A] px-4 text-sm font-bold hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           >
             Try Free <span className="sr-only">(opens in a new tab)</span>
           </a>
