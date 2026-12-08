@@ -168,7 +168,6 @@ export function CodeRabbitPostCopyModal() {
           >
             Try Free <span className="sr-only">(opens in a new tab)</span>
           </a>
-          <p className="text-xs leading-5 text-zinc-600">GitReverse may earn a commission.</p>
         </div>
       </div>
     </dialog>
