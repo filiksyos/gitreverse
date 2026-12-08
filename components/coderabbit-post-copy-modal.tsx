@@ -155,7 +155,7 @@ export function CodeRabbitPostCopyModal() {
         </div>
         <h2 id={titleId} className="text-2xl font-extrabold tracking-tight">Are you gonna build this?</h2>
         <p id={descriptionId} className="mt-2 text-sm leading-6 text-zinc-700">
-          Use CodeRabbit to review your code before you merge.
+          Make sure to use CodeRabbit to <strong className="font-bold text-[#b91c1c]">review</strong> your code.
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <a
