@@ -116,7 +116,7 @@ export function CodeRabbitPostCopyModal() {
     report(outcome, mode, method);
   }
 
-  function dismiss(method: "close_button" | "not_now" | "escape" | "backdrop") {
+  function dismiss(method: "close_button" | "escape" | "backdrop") {
     finish("Close", method);
   }
 
@@ -136,9 +136,17 @@ export function CodeRabbitPostCopyModal() {
     >
       <div className="p-5 sm:p-6">
         <div className="mb-4 flex items-center justify-between gap-4">
-          <p className="rounded-full border border-zinc-900/15 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700">
-            Sponsored · CodeRabbit
-          </p>
+          <div className="flex items-center gap-2.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="https://www.coderabbit.ai/images/CR_mark_orange.svg"
+              alt=""
+              width={32}
+              height={32}
+              className="size-8 shrink-0"
+            />
+            <span className="text-sm font-bold">CodeRabbit</span>
+          </div>
           <button
             type="button"
             aria-label="Close CodeRabbit offer"
@@ -163,15 +171,9 @@ export function CodeRabbitPostCopyModal() {
             onAuxClick={clickPartner}
             className="inline-flex min-h-11 items-center rounded-lg border-2 border-zinc-900 bg-[#ffdfd1] px-4 text-sm font-bold hover:bg-[#ffceba] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           >
-            Try CodeRabbit <span className="sr-only">(opens in a new tab)</span>
+            Try Free <span className="sr-only">(opens in a new tab)</span>
           </a>
-          <button
-            type="button"
-            onClick={() => dismiss("not_now")}
-            className="min-h-11 rounded-lg px-3 text-sm font-semibold text-zinc-700 hover:bg-zinc-900/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
-          >
-            Not now
-          </button>
+          <p className="text-xs leading-5 text-zinc-600">GitReverse may earn a commission.</p>
         </div>
       </div>
     </dialog>
