@@ -3,105 +3,126 @@
 import { useEffect, useId, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { track } from "@vercel/analytics";
 
-const CODE_RABBIT_PATH = "/api/coderabbit";
-const SESSION_KEY = "gitreverse:coderabbit-arrival-modal:v1";
-const ARRIVAL_DELAY_MS = 5_000;
-const FOCUS_RETRY_MS = 250;
+import { PROMPT_COPY_SUCCEEDED, type PromptCopyMode } from "@/lib/copy-prompt-to-clipboard";
 
+const CODE_RABBIT_PATH = "/api/coderabbit";
+const SESSION_KEY = "gitreverse:coderabbit-post-copy-modal:v1";
+const DELAY_MS = 1_000;
+const EXPIRY_MS = 15_000;
 let handledInPage = false;
 
-function sessionHandled(): boolean {
+function sessionHandled() {
   if (handledInPage) return true;
-  try {
-    return sessionStorage.getItem(SESSION_KEY) === "1";
-  } catch {
-    return false;
-  }
+  try { return sessionStorage.getItem(SESSION_KEY) === "1"; } catch { return false; }
 }
 
 function markSessionHandled() {
   handledInPage = true;
-  try {
-    sessionStorage.setItem(SESSION_KEY, "1");
-  } catch {
-    // The in-memory guard still covers navigation in the current document.
-  }
+  try { sessionStorage.setItem(SESSION_KEY, "1"); } catch { /* storage is optional */ }
 }
 
-function isEditing() {
-  const active = document.activeElement;
-  return active instanceof HTMLElement && (
-    active.isContentEditable ||
-    active.matches('input:not([type="button"]):not([type="submit"]), textarea, select')
-  );
+function report(event: "Impression" | "Click" | "Close", mode: PromptCopyMode, method?: string) {
+  track(`CodeRabbit Modal ${event}`, {
+    mode,
+    placement: "post-copy-modal",
+    ...(method ? { method } : {}),
+  });
 }
 
-type Entry = "home" | "repo";
-
-export function CodeRabbitArrivalModal({ entry }: { entry: Entry }) {
+export function CodeRabbitPostCopyModal() {
   const dialog = useRef<HTMLDialogElement>(null);
-  const finished = useRef(false);
+  const activeMode = useRef<PromptCopyMode | null>(null);
   const titleId = useId();
   const descriptionId = useId();
 
   useEffect(() => {
     const element = dialog.current;
     if (!element || typeof element.showModal !== "function" || sessionHandled()) return;
-
+    let pending: { mode: PromptCopyMode; url: string; at: number } | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const readyAt = performance.now() + ARRIVAL_DELAY_MS;
+
+    const cancelPending = () => {
+      clearTimeout(timer);
+      pending = undefined;
+    };
 
     const showWhenReady = () => {
       clearTimeout(timer);
-      if (sessionHandled() || document.visibilityState !== "visible") return;
-      const remaining = readyAt - performance.now();
-      if (remaining > 0) {
-        timer = setTimeout(showWhenReady, remaining);
-      } else if (isEditing() || document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")) {
-        // Don't put an ad on top of another dialog or interrupt input.
-        timer = setTimeout(showWhenReady, FOCUS_RETRY_MS);
-      } else {
-        element.showModal();
-        markSessionHandled();
-        track("CodeRabbit Modal Impression", { entry });
+      if (!pending) return;
+      const elapsed = performance.now() - pending.at;
+      if (sessionHandled() || pending.url !== location.href || elapsed >= EXPIRY_MS) {
+        cancelPending();
+        return;
       }
+      if (document.visibilityState !== "visible") return;
+      if (elapsed < DELAY_MS) {
+        timer = setTimeout(showWhenReady, DELAY_MS - elapsed);
+        return;
+      }
+      const active = document.activeElement;
+      if (
+        (active instanceof HTMLElement && (active.isContentEditable ||
+          active.matches('input:not([type="button"]):not([type="submit"]), textarea, select'))) ||
+        document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")
+      ) {
+        timer = setTimeout(showWhenReady, 250);
+        return;
+      }
+      const { mode } = pending;
+      cancelPending();
+      try { element.showModal(); } catch { return; }
+      activeMode.current = mode;
+      markSessionHandled();
+      report("Impression", mode);
+    };
+
+    const onCopy = (event: Event) => {
+      const { mode } = (event as CustomEvent<{ mode: PromptCopyMode }>).detail ?? {};
+      if ((mode !== "repo" && mode !== "website") || pending || sessionHandled()) return;
+      pending = { mode, url: location.href, at: performance.now() };
+      timer = setTimeout(showWhenReady, DELAY_MS);
     };
 
     const suppressAfterLink = (event: MouseEvent) => {
-      if (event.type === "auxclick" && event.button !== 1) return;
+      if (event.defaultPrevented || (event.type === "auxclick" && event.button !== 1)) return;
       if (!(event.target instanceof Element)) return;
       const anchor = event.target.closest("a");
       if (anchor?.getAttribute("href") === CODE_RABBIT_PATH && !element.contains(anchor)) {
         markSessionHandled();
-        clearTimeout(timer);
+        cancelPending();
       }
     };
 
-    showWhenReady();
+    document.addEventListener(PROMPT_COPY_SUCCEEDED, onCopy);
     document.addEventListener("visibilitychange", showWhenReady);
     document.addEventListener("click", suppressAfterLink, true);
     document.addEventListener("auxclick", suppressAfterLink, true);
+    window.addEventListener("pagehide", cancelPending);
     return () => {
-      clearTimeout(timer);
+      cancelPending();
+      document.removeEventListener(PROMPT_COPY_SUCCEEDED, onCopy);
       document.removeEventListener("visibilitychange", showWhenReady);
       document.removeEventListener("click", suppressAfterLink, true);
       document.removeEventListener("auxclick", suppressAfterLink, true);
+      window.removeEventListener("pagehide", cancelPending);
     };
-  }, [entry]);
+  }, []);
+
+  function finish(outcome: "Click" | "Close", method?: string) {
+    const mode = activeMode.current;
+    if (!dialog.current?.open || mode === null) return;
+    activeMode.current = null;
+    dialog.current.close();
+    report(outcome, mode, method);
+  }
 
   function dismiss(method: "close_button" | "not_now" | "escape" | "backdrop") {
-    if (!dialog.current?.open || finished.current) return;
-    finished.current = true;
-    dialog.current.close();
-    track("CodeRabbit Modal Close", { entry, method });
+    finish("Close", method);
   }
 
   function clickPartner(event: ReactMouseEvent<HTMLAnchorElement>) {
     if (event.type === "auxclick" && event.button !== 1) return;
-    if (!dialog.current?.open || finished.current) return;
-    finished.current = true;
-    dialog.current.close();
-    track("CodeRabbit Modal Click", { entry, placement: "arrival-modal" });
+    finish("Click");
   }
 
   return (
@@ -129,9 +150,9 @@ export function CodeRabbitArrivalModal({ entry }: { entry: Entry }) {
             </svg>
           </button>
         </div>
-        <h2 id={titleId} className="text-2xl font-extrabold tracking-tight">Building from a GitReverse prompt?</h2>
+        <h2 id={titleId} className="text-2xl font-extrabold tracking-tight">Are you gonna build this?</h2>
         <p id={descriptionId} className="mt-2 text-sm leading-6 text-zinc-700">
-          Use CodeRabbit to review the code you build before you merge it.
+          Use CodeRabbit to review your code before you merge.
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <a

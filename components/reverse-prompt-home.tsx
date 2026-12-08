@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import { CodeRabbitBanner } from "@/components/coderabbit-banner";
-import { CodeRabbitArrivalModal } from "@/components/coderabbit-arrival-modal";
 import { Navbar } from "@/components/navbar";
 import { ReverseGenerationFlavorText } from "@/components/reverse-generation-flavor-text";
 import { useAuth } from "@/contexts/AuthContext";
@@ -301,7 +300,6 @@ export function ReversePromptHome({
   return (
     <div className="flex min-h-screen flex-col bg-[#FFFDF8] text-zinc-900">
       <Navbar />
-      <CodeRabbitArrivalModal entry={isHome ? "home" : "repo"} />
 
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center gap-12 px-4 py-12 sm:px-6">
         <div className="flex w-full flex-col items-center gap-6">
