@@ -7,7 +7,7 @@ export type FirecrawlScrapeResult = {
   sourceUrl: string;
 };
 
-const FIRECRAWL_SCRAPE_URL = "https://api.firecrawl.dev/v1/scrape";
+const FIRECRAWL_SCRAPE_URL = "https://api.firecrawl.dev/v2/scrape";
 const MARKDOWN_MAX_CHARS = 12_000;
 
 function getFirecrawlApiKey(): string | null {
