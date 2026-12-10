@@ -2,13 +2,14 @@ export type Platform = "X" | "Instagram" | "YouTube" | "LinkedIn" | "GitHub" | "
 export type Embed = { kind: "x" | "youtube" | "youtubeShort" | "instagram" | "instagramPost" | "tiktok"; id: string; start?: number };
 export type CommunityPost = {
   id: string; platform: Platform; author: string; title: string; description: string;
-  url: string; tag: string; date?: string; metric?: string; embed?: Embed;
+  url: string; tag: string; date?: string; metric?: string; embed?: Embed; media?: "video";
 };
 
 /** Public originals, curated by hand. Metrics are labeled snapshots, never a live total. */
 export const communityPosts: CommunityPost[] = [
   {
     "id": "launch",
+    "media": "video",
     "platform": "X",
     "author": "Filiksyos Destaw",
     "title": "The GitReverse launch",
@@ -249,6 +250,7 @@ export const communityPosts: CommunityPost[] = [
   },
   {
     "id": "ai-programming-telegram",
+    "media": "video",
     "platform": "Telegram",
     "author": "AI Programming",
     "title": "A GitReverse tip for learning a repo",
@@ -664,6 +666,12 @@ export const communityPosts: CommunityPost[] = [
     }
   }
 ];
+
+/** Only known video posts; generic social embeds can be text or photos. */
+export function isCommunityVideo(post: CommunityPost): boolean {
+  const kind = post.embed?.kind;
+  return post.media === "video" || kind === "youtube" || kind === "youtubeShort" || kind === "instagram" || kind === "tiktok";
+}
 
 export function embedSource(embed: Embed): string | null {
   switch (embed.kind) {
