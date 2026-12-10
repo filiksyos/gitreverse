@@ -1,7 +1,7 @@
 "use client";
 
 import { track } from "@vercel/analytics";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { communityPosts, embedSource, type CommunityPost } from "@/lib/community-posts";
 
 const filters = ["All", "X", "Instagram", "YouTube", "LinkedIn", "TikTok", "Telegram", "GitHub"] as const;
@@ -98,6 +98,30 @@ function FloatingLaunchDownload() {
 
 export function CommunityFeed() {
   const [filter, setFilter] = useState<(typeof filters)[number]>("All");
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid || typeof ResizeObserver === "undefined") return;
+
+    // Four-pixel tracks let each card take up only the space it needs.
+    // Include the regular 20px gutter in the span, not between tracks.
+    const sizeCard = (card: HTMLElement) => {
+      const height = card.getBoundingClientRect().height;
+      card.style.setProperty("--community-post-span", `span ${Math.ceil((height + 20) / 4)}`);
+    };
+
+    const observer = new ResizeObserver((entries) => {
+      entries.forEach(({ target }) => sizeCard(target as HTMLElement));
+    });
+    Array.from(grid.children).forEach((element) => {
+      const card = element as HTMLElement;
+      sizeCard(card);
+      observer.observe(card);
+    });
+    grid.dataset.masonry = "true";
+    return () => observer.disconnect();
+  }, [filter]);
   const shown = filter === "All"
     ? communityPosts
     : communityPosts.filter((post) => post.platform === filter);
@@ -113,8 +137,12 @@ export function CommunityFeed() {
           </div>
         </div>
         <p aria-live="polite" className="sr-only">{shown.length} posts</p>
-        <div className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map((post, index) => <PostCard key={post.id} post={post} featured={index < 3} />)}
+        <div ref={gridRef} className="grid items-start gap-5 sm:grid-cols-2 sm:data-[masonry=true]:auto-rows-[4px] sm:data-[masonry=true]:gap-y-0 lg:grid-cols-3">
+          {shown.map((post, index) => (
+            <div key={post.id} className="min-w-0 sm:[grid-row-end:var(--community-post-span,auto)]">
+              <PostCard post={post} featured={index < 3} />
+            </div>
+          ))}
         </div>
       </section>
       <FloatingLaunchDownload />
