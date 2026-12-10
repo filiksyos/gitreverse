@@ -1,10 +1,47 @@
 "use client";
 
 import { track } from "@vercel/analytics";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { communityPosts, embedSource, type CommunityPost } from "@/lib/community-posts";
 
 const filters = ["All", "X", "Instagram", "YouTube", "LinkedIn", "TikTok", "Telegram", "GitHub"] as const;
+function InstagramEmbed({ src, title, reel, featured }: { src: string; title: string; reel: boolean; featured: boolean }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [height, setHeight] = useState<number>();
+
+  useEffect(() => {
+    const resize = (event: MessageEvent) => {
+      if (
+        (event.origin !== "https://www.instagram.com" && event.origin !== "https://instagram.com") ||
+        event.source !== frame.current?.contentWindow ||
+        typeof event.data !== "string" || event.data.length > 4096
+      ) return;
+      try {
+        const message = JSON.parse(event.data);
+        const reported = message?.details?.height;
+        if (message?.type === "MEASURE" && typeof reported === "number" && Number.isFinite(reported) && reported >= 64 && reported <= 4096) {
+          setHeight(Math.ceil(reported) + 2);
+        }
+      } catch {
+        // Ignore messages other than Instagram’s embed measurements.
+      }
+    };
+    window.addEventListener("message", resize);
+    return () => window.removeEventListener("message", resize);
+  }, []);
+
+  return (
+    <div className="mx-auto w-full min-w-0 max-w-[480px] [container-type:inline-size]">
+      <iframe ref={frame} title={title} src={src}
+        loading={featured ? "eager" : "lazy"} referrerPolicy="no-referrer"
+        scrolling="no" allowFullScreen
+        style={height ? { height } : undefined}
+        className={`block w-full rounded-lg border border-zinc-200 bg-zinc-50 ${reel ? "h-[calc(177.78cqw+132px)]" : "h-[calc(125cqw+132px)]"}`}
+      />
+    </div>
+  );
+}
+
 function PostCard({ post, featured = false }: { post: CommunityPost; featured?: boolean }) {
   const src = post.embed && embedSource(post.embed);
   const kind = post.embed?.kind;
@@ -19,13 +56,17 @@ function PostCard({ post, featured = false }: { post: CommunityPost; featured?: 
     );
   }
 
+  if (kind === "instagram" || kind === "instagramPost") {
+    return <InstagramEmbed key={src} src={src} title={`${post.title} on ${post.platform}`} reel={kind === "instagram"} featured={featured} />;
+  }
+
   return (
     <iframe title={`${post.title} on ${post.platform}`} src={src}
       loading={featured ? "eager" : "lazy"}
       referrerPolicy={post.platform === "YouTube" ? "strict-origin-when-cross-origin" : "no-referrer"}
       allow={post.platform === "YouTube" ? "encrypted-media; picture-in-picture; fullscreen" : "fullscreen"}
       allowFullScreen
-      className={`mx-auto block min-w-0 w-full rounded-lg border border-zinc-200 bg-zinc-50 ${kind === "youtube" ? "aspect-video" : (kind === "youtubeShort" || kind === "tiktok") ? "aspect-[9/16] max-w-[320px]" : (kind === "instagram" || kind === "instagramPost") ? "h-[560px] sm:h-[600px]" : "h-[480px]"}`}
+      className={`mx-auto block min-w-0 w-full rounded-lg border border-zinc-200 bg-zinc-50 ${kind === "youtube" ? "aspect-video" : (kind === "youtubeShort" || kind === "tiktok") ? "aspect-[9/16] max-w-[320px]" : "h-[480px]"}`}
     />
   );
 }
