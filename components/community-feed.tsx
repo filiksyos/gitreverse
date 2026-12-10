@@ -1,14 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { track } from "@vercel/analytics";
 import { useState } from "react";
 import { communityPosts, embedSource, type CommunityPost } from "@/lib/community-posts";
 
 const filters = ["All", "X", "Instagram", "YouTube", "LinkedIn", "TikTok", "Telegram", "GitHub"] as const;
-const submitHref = "mailto:contact@gitmvp.com?subject=" + encodeURIComponent("GitReverse Community post submission") +
-  "&body=" + encodeURIComponent("Public post URL:\n\nCreator name or handle:\n\nWhat did you make or share with GitReverse?\n");
-
 function PostCard({ post, featured = false }: { post: CommunityPost; featured?: boolean }) {
   const src = post.embed && embedSource(post.embed);
   const kind = post.embed?.kind;
@@ -64,14 +60,6 @@ export function CommunityFeed() {
     : communityPosts.filter((post) => post.platform === filter);
   return (
     <>
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        <a href={submitHref} onClick={() => track("Community Submit Post Clicked", { source: "hero" })}
-          className="rounded-lg border-[3px] border-zinc-900 bg-[#ffc480] px-4 py-2.5 font-bold shadow-[3px_3px_0_#18181b] hover:bg-[#ffb86a]">
-          Submit your post <span aria-hidden="true">↗</span>
-        </a>
-        <Link href="/library" className="px-3 py-2.5 font-bold underline underline-offset-4">Back to the Prompt Library</Link>
-      </div>
-      <p className="text-center text-sm text-zinc-600">Send a public link by email. We’ll review it before featuring it.</p>
       <MakeAVideo />
       {filter === "All" && <section aria-labelledby="community-spotlight" className="space-y-4">
         <h2 id="community-spotlight" className="text-2xl font-extrabold tracking-tight">In the spotlight</h2>
