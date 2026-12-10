@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { track } from "@vercel/analytics";
 import { useState } from "react";
-import { communityPosts, embedSource, type CommunityPost, type Platform } from "@/lib/community-posts";
+import { communityPosts, embedSource, isCommunityVideo, type CommunityPost, type Platform } from "@/lib/community-posts";
 
 const filters = ["All", "X", "Instagram", "YouTube", "LinkedIn", "TikTok", "Telegram", "GitHub"] as const;
 const tone: Record<Platform, string> = {
@@ -28,7 +28,7 @@ function PostCard({ post, featured = false }: { post: CommunityPost; featured?: 
       </div>
       <p className="break-words text-sm font-semibold text-zinc-600">{post.author}</p>
       <h3 className="mt-1 text-xl font-extrabold leading-tight tracking-tight">{post.title}</h3>
-      <p className="mt-2 text-sm leading-relaxed text-zinc-700">{post.description}</p>
+      {!isCommunityVideo(post) && <p className="mt-2 text-sm leading-relaxed text-zinc-700">{post.description}</p>}
       {(post.metric || post.date) && (
         <div className="mt-3 flex flex-wrap gap-2 text-xs text-zinc-600">
           {post.metric && <span className="rounded bg-[#fff0cd] px-2 py-1 font-bold text-zinc-900" title="Public count checked December 2, 2026">{post.metric}</span>}
@@ -57,6 +57,28 @@ function PostCard({ post, featured = false }: { post: CommunityPost; featured?: 
   );
 }
 
+function MakeAVideo() {
+  return (
+    <section aria-labelledby="community-make-video"
+      className="grid min-w-0 items-center gap-5 rounded-xl border-[3px] border-zinc-900 bg-[#fff0cd] p-4 shadow-[4px_4px_0_#18181b] sm:p-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="space-y-3">
+        <h2 id="community-make-video" className="text-2xl font-extrabold tracking-tight">Make a video</h2>
+        <p className="text-sm leading-relaxed text-zinc-700">Show what happens when you swap “hub” for “reverse” in a GitHub URL, or record what you built from the prompt. Here’s the original GitReverse launch clip for inspiration.</p>
+        <a href={submitHref} onClick={() => track("Community Submit Post Clicked", { source: "make-video" })}
+          className="inline-flex min-h-11 items-center rounded-lg border-[3px] border-zinc-900 bg-white px-3 py-2 text-sm font-bold shadow-[3px_3px_0_#18181b] hover:bg-[#ffc480]">
+          Submit your video <span className="ml-1" aria-hidden="true">↗</span>
+        </a>
+      </div>
+      <video aria-label="Original GitReverse launch clip" controls playsInline preload="none"
+        className="aspect-[8/5] w-full rounded-lg border-2 border-zinc-900 bg-zinc-900"
+        poster="/community/gitreverse-launch.webp" width={1152} height={720}>
+        <source src="/community/gitreverse-launch.mp4" type="video/mp4" />
+        <a href="/community/gitreverse-launch.mp4">Open the original GitReverse launch clip</a>
+      </video>
+    </section>
+  );
+}
+
 export function CommunityFeed() {
   const [filter, setFilter] = useState<(typeof filters)[number]>("All");
   const spotlight = communityPosts.slice(0, 3);
@@ -73,6 +95,7 @@ export function CommunityFeed() {
         <Link href="/library" className="px-3 py-2.5 font-bold underline underline-offset-4">Back to the Prompt Library</Link>
       </div>
       <p className="text-center text-sm text-zinc-600">Send a public link by email. We’ll review it before featuring it.</p>
+      <MakeAVideo />
       {filter === "All" && <section aria-labelledby="community-spotlight" className="space-y-4">
         <h2 id="community-spotlight" className="text-2xl font-extrabold tracking-tight">In the spotlight</h2>
         <div className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
