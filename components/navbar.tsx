@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { track } from "@vercel/analytics";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { getPlanLabel, type BillingPlan } from "@/lib/billing-config";
@@ -10,7 +11,7 @@ import { fetchBillingStatus } from "@/lib/subscription-status-client";
 import { useAppHref } from "@/lib/use-app-href";
 import type { User } from "@supabase/supabase-js";
 
-function IconBooks({ className }: { className?: string }) {
+function IconCommunity({ className }: { className?: string }) {
   return (
     <svg
       className={className}
@@ -24,10 +25,8 @@ function IconBooks({ className }: { className?: string }) {
       strokeLinejoin="round"
       aria-hidden
     >
-      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-      <line x1="12" y1="6" x2="16" y2="6" />
-      <line x1="12" y1="10" x2="16" y2="10" />
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8" />
+      <circle cx="9" cy="7" r="4" />
     </svg>
   );
 }
@@ -162,7 +161,7 @@ function NavDivider() {
   );
 }
 
-function LibraryNavLink({ isActive, href }: { isActive: boolean; href: string }) {
+function CommunityNavLink({ isActive, href }: { isActive: boolean; href: string }) {
   const [hov, setHov] = useState(false);
   const shadowShift = hov ? "translate(2px,2px)" : "translate(3px,3px)";
   const btnShift = hov ? "-translate-x-px -translate-y-px" : "";
@@ -183,9 +182,10 @@ function LibraryNavLink({ isActive, href }: { isActive: boolean; href: string })
         href={href}
         aria-current={isActive ? "page" : undefined}
         className={buttonClass}
+        onClick={isActive ? undefined : () => track("Community Nav Clicked", { placement: "navbar" })}
       >
-        <IconBooks />
-        <span>Library</span>
+        <IconCommunity />
+        <span>Community</span>
       </Link>
     </span>
   );
@@ -194,7 +194,7 @@ function LibraryNavLink({ isActive, href }: { isActive: boolean; href: string })
 export function Navbar({ isSubscriber: isSubscriberProp, creditBalance: creditBalanceProp }: NavbarProps) {
   const pathname = usePathname();
   const homeHref = useAppHref("/");
-  const libraryHref = useAppHref("/library");
+  const communityHref = useAppHref("/community");
   const historyHref = useAppHref("/history");
   const {
     user,
@@ -366,7 +366,7 @@ export function Navbar({ isSubscriber: isSubscriberProp, creditBalance: creditBa
         </Link>
 
         <div className="flex shrink-0 flex-nowrap items-center justify-end gap-1.5 sm:gap-2">
-          <LibraryNavLink isActive={pathname === "/library"} href={libraryHref} />
+          <CommunityNavLink isActive={pathname === "/community"} href={communityHref} />
 
           <NavDivider />
 
