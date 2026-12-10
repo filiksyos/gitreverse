@@ -305,12 +305,6 @@ export function ReversePromptHome({
         <div className="flex w-full flex-col items-center gap-6">
           {isHome ? (
             <div className="relative flex w-full flex-col items-center text-center">
-              <a href="https://vidreverse.com/?utm_source=gitreverse&utm_medium=referral&utm_campaign=homepage"
-                target="_blank" rel="noopener noreferrer"
-                className="mb-4 inline-flex items-center gap-2 rounded-full border border-zinc-900 px-3 py-1 text-sm font-semibold hover:bg-amber-50">
-                <span className="rounded-full bg-amber-200 px-2 text-xs">new</span>
-                Turn any video into a prompt
-              </a>
               <h1 className="text-5xl font-extrabold tracking-tighter sm:text-6xl lg:text-7xl">
                 Reverse into
                 <br />
