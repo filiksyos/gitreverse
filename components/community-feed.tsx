@@ -54,22 +54,14 @@ function MakeAVideo() {
 
 export function CommunityFeed() {
   const [filter, setFilter] = useState<(typeof filters)[number]>("All");
-  const spotlight = communityPosts.slice(0, 3);
   const shown = filter === "All"
-    ? communityPosts.slice(3)
+    ? communityPosts
     : communityPosts.filter((post) => post.platform === filter);
   return (
     <>
       <MakeAVideo />
-      {filter === "All" && <section aria-labelledby="community-spotlight" className="space-y-4">
-        <h2 id="community-spotlight" className="text-2xl font-extrabold tracking-tight">In the spotlight</h2>
-        <div className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {spotlight.map((post) => <PostCard key={post.id} post={post} featured />)}
-        </div>
-      </section>}
-      <section aria-labelledby="community-more" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="community-more" className="text-2xl font-extrabold tracking-tight">From the community</h2>
+      <section aria-label="Community posts" className="space-y-4">
+        <div className="flex flex-wrap items-center gap-3">
           <div aria-label="Filter posts by platform" role="group" className="flex flex-wrap gap-2">
             {filters.map((value) => (
               <button key={value} type="button" aria-pressed={value === filter} onClick={() => setFilter(value)}
@@ -79,7 +71,7 @@ export function CommunityFeed() {
         </div>
         <p aria-live="polite" className="sr-only">{shown.length} posts</p>
         <div className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map((post) => <PostCard key={`list-${post.id}`} post={post} />)}
+          {shown.map((post, index) => <PostCard key={post.id} post={post} featured={index < 3} />)}
         </div>
       </section>
     </>
