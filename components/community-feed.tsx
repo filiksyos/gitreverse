@@ -40,10 +40,10 @@ function MakeAVideo() {
       className="grid min-w-0 items-center gap-5 rounded-xl border-[3px] border-zinc-900 bg-[#fff0cd] p-4 shadow-[4px_4px_0_#18181b] sm:p-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="space-y-3">
         <h2 id="community-make-video" className="text-2xl font-extrabold tracking-tight">Make a video</h2>
-        <p className="text-sm leading-relaxed text-zinc-700">Show what happens when you swap “hub” for “reverse” in a GitHub URL, or record what you built from the prompt. Here’s the original GitReverse launch clip for inspiration.</p>
-        <a href={submitHref} onClick={() => track("Community Submit Post Clicked", { source: "make-video" })}
+        <p className="text-sm leading-relaxed text-zinc-700">Post the launch clip on your account and see how many views it gets.</p>
+        <a href="/community/gitreverse-launch.mp4" download="gitreverse-launch.mp4" onClick={() => track("Community Launch Video Download Clicked")}
           className="inline-flex min-h-11 items-center rounded-lg border-[3px] border-zinc-900 bg-white px-3 py-2 text-sm font-bold shadow-[3px_3px_0_#18181b] hover:bg-[#ffc480]">
-          Submit your video <span className="ml-1" aria-hidden="true">↗</span>
+          Download video
         </a>
       </div>
       <video aria-label="Original GitReverse launch clip" controls playsInline preload="none"
