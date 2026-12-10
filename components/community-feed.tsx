@@ -3,57 +3,34 @@
 import Link from "next/link";
 import { track } from "@vercel/analytics";
 import { useState } from "react";
-import { communityPosts, embedSource, isCommunityVideo, type CommunityPost, type Platform } from "@/lib/community-posts";
+import { communityPosts, embedSource, type CommunityPost } from "@/lib/community-posts";
 
 const filters = ["All", "X", "Instagram", "YouTube", "LinkedIn", "TikTok", "Telegram", "GitHub"] as const;
-const tone: Record<Platform, string> = {
-  X: "bg-zinc-900 text-white", Instagram: "bg-[#ffe1f2] text-zinc-900",
-  YouTube: "bg-[#ffdcd7] text-zinc-900", LinkedIn: "bg-[#e1edff] text-zinc-900",
-  TikTok: "bg-zinc-900 text-white", Telegram: "bg-[#d9f0ff] text-zinc-900",
-  GitHub: "bg-[#e9e6fb] text-zinc-900",
-};
-
 const submitHref = "mailto:contact@gitmvp.com?subject=" + encodeURIComponent("GitReverse Community post submission") +
   "&body=" + encodeURIComponent("Public post URL:\n\nCreator name or handle:\n\nWhat did you make or share with GitReverse?\n");
 
 function PostCard({ post, featured = false }: { post: CommunityPost; featured?: boolean }) {
   const src = post.embed && embedSource(post.embed);
   const kind = post.embed?.kind;
-  const info = { post: post.id, platform: post.platform };
+
+  if (!src) {
+    return (
+      <a href={post.url} target="_blank" rel="noopener noreferrer"
+        onClick={() => track("Community Original Opened", { post: post.id, platform: post.platform })}
+        className="block min-w-0 break-words rounded-lg border border-zinc-200 bg-white px-4 py-3 text-sm font-semibold underline underline-offset-4">
+        {post.title} <span aria-hidden="true">↗</span>
+      </a>
+    );
+  }
+
   return (
-    <article className="min-w-0 rounded-xl border-[3px] border-zinc-900 bg-white p-4 text-zinc-900 shadow-[4px_4px_0_#18181b] sm:p-5">
-      <div className="mb-4 flex flex-wrap items-center gap-2 text-xs font-bold">
-        <span className={`rounded-md px-2 py-1 ${tone[post.platform]}`}>{post.platform}</span>
-        <span className="text-zinc-600">{post.tag}</span>
-      </div>
-      <p className="break-words text-sm font-semibold text-zinc-600">{post.author}</p>
-      <h3 className="mt-1 text-xl font-extrabold leading-tight tracking-tight">{post.title}</h3>
-      {!isCommunityVideo(post) && <p className="mt-2 text-sm leading-relaxed text-zinc-700">{post.description}</p>}
-      {(post.metric || post.date) && (
-        <div className="mt-3 flex flex-wrap gap-2 text-xs text-zinc-600">
-          {post.metric && <span className="rounded bg-[#fff0cd] px-2 py-1 font-bold text-zinc-900" title="Public count checked December 2, 2026">{post.metric}</span>}
-          {post.date && <time dateTime={post.date} className="py-1">{new Intl.DateTimeFormat("en", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(post.date))}</time>}
-        </div>
-      )}
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-bold">
-        <a href={post.url} target="_blank" rel="noopener noreferrer" onClick={() => track("Community Original Opened", info)}
-          className="inline-flex min-h-10 items-center underline decoration-zinc-400 underline-offset-4 hover:decoration-zinc-900">
-          Open original <span className="ml-1" aria-hidden="true">↗</span>
-        </a>
-      </div>
-      {src && (
-        <>
-          <iframe key={src} title={`${post.title} on ${post.platform}`} src={src}
-            loading={featured ? "eager" : "lazy"}
-            referrerPolicy={post.platform === "YouTube" ? "strict-origin-when-cross-origin" : "no-referrer"}
-            allow={post.platform === "YouTube" ? "encrypted-media; picture-in-picture; fullscreen" : "fullscreen"}
-            allowFullScreen
-            className={`mx-auto mt-4 block w-full rounded-lg border border-zinc-200 bg-zinc-50 ${kind === "youtube" ? "aspect-video" : (kind === "youtubeShort" || kind === "tiktok") ? "aspect-[9/16] max-w-[320px]" : (kind === "instagram" || kind === "instagramPost") ? "h-[560px] sm:h-[600px]" : "h-[480px]"}`}
-          />
-          <p className="mt-2 text-xs text-zinc-600">Preview from {post.platform}. If it doesn’t load, use “Open original.”</p>
-        </>
-      )}
-    </article>
+    <iframe title={`${post.title} on ${post.platform}`} src={src}
+      loading={featured ? "eager" : "lazy"}
+      referrerPolicy={post.platform === "YouTube" ? "strict-origin-when-cross-origin" : "no-referrer"}
+      allow={post.platform === "YouTube" ? "encrypted-media; picture-in-picture; fullscreen" : "fullscreen"}
+      allowFullScreen
+      className={`mx-auto block min-w-0 w-full rounded-lg border border-zinc-200 bg-zinc-50 ${kind === "youtube" ? "aspect-video" : (kind === "youtubeShort" || kind === "tiktok") ? "aspect-[9/16] max-w-[320px]" : (kind === "instagram" || kind === "instagramPost") ? "h-[560px] sm:h-[600px]" : "h-[480px]"}`}
+    />
   );
 }
 
@@ -117,7 +94,6 @@ export function CommunityFeed() {
           {shown.map((post) => <PostCard key={`list-${post.id}`} post={post} />)}
         </div>
       </section>
-      <p className="border-t border-zinc-200 pt-5 text-sm text-zinc-600">View and like counts, where shown, are public snapshots from Dec 2, 2026. Social previews are provided by their respective platforms.</p>
     </>
   );
 }
