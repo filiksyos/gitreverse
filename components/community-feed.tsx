@@ -1,7 +1,7 @@
 "use client";
 
 import { track } from "@vercel/analytics";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { communityPosts, embedSource, type CommunityPost } from "@/lib/community-posts";
 
 const filters = ["All", "X", "Instagram", "YouTube", "LinkedIn", "TikTok", "Telegram", "GitHub"] as const;
@@ -30,25 +30,28 @@ function PostCard({ post, featured = false }: { post: CommunityPost; featured?: 
   );
 }
 
-function MakeAVideo() {
+function FloatingLaunchDownload() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const update = () => setVisible(window.scrollY >= 240);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+
+  if (!visible) return null;
+
   return (
-    <section aria-labelledby="community-make-video"
-      className="grid min-w-0 items-center gap-5 rounded-xl border-[3px] border-zinc-900 bg-[#fff0cd] p-4 shadow-[4px_4px_0_#18181b] sm:p-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="space-y-3">
-        <h2 id="community-make-video" className="text-2xl font-extrabold tracking-tight">Make a video</h2>
-        <p className="text-sm leading-relaxed text-zinc-700">Post the launch clip on your account and see how many views it gets.</p>
-        <a href="/community/gitreverse-launch.mp4" download="gitreverse-launch.mp4" onClick={() => track("Community Launch Video Download Clicked")}
-          className="inline-flex min-h-11 items-center rounded-lg border-[3px] border-zinc-900 bg-white px-3 py-2 text-sm font-bold shadow-[3px_3px_0_#18181b] hover:bg-[#ffc480]">
-          Download video
-        </a>
-      </div>
-      <video aria-label="Original GitReverse launch clip" controls playsInline preload="none"
-        className="aspect-[8/5] w-full rounded-lg border-2 border-zinc-900 bg-zinc-900"
-        poster="/community/gitreverse-launch.webp" width={1152} height={720}>
-        <source src="/community/gitreverse-launch.mp4" type="video/mp4" />
-        <a href="/community/gitreverse-launch.mp4">Open the original GitReverse launch clip</a>
-      </video>
-    </section>
+    <a href="/community/gitreverse-launch.mp4" download="gitreverse-launch.mp4"
+      aria-label="Share about gitreverse, and go viral.. Download the launch video"
+      onClick={() => track("Community Launch Video Download Clicked", { placement: "floating" })}
+      className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 inline-flex min-h-11 max-w-[calc(100vw-2rem)] items-center gap-2 rounded-lg border-2 border-zinc-900 bg-[#fff0cd] px-3 py-2.5 text-sm font-bold shadow-[3px_3px_0_#18181b] hover:bg-[#ffc480] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-900">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0">
+        <path d="M12 3v12m-4-4 4 4 4-4M5 17v4h14v-4" />
+      </svg>
+      Share about gitreverse, and go viral..
+    </a>
   );
 }
 
@@ -59,7 +62,6 @@ export function CommunityFeed() {
     : communityPosts.filter((post) => post.platform === filter);
   return (
     <>
-      <MakeAVideo />
       <section aria-label="Community posts" className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <div aria-label="Filter posts by platform" role="group" className="flex flex-wrap gap-2">
@@ -74,6 +76,7 @@ export function CommunityFeed() {
           {shown.map((post, index) => <PostCard key={post.id} post={post} featured={index < 3} />)}
         </div>
       </section>
+      <FloatingLaunchDownload />
     </>
   );
 }
