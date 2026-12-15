@@ -6,7 +6,9 @@ import { track } from "@vercel/analytics";
 import { PROMPT_COPY_SUCCEEDED, type PromptCopyMode } from "@/lib/copy-prompt-to-clipboard";
 
 const CODE_RABBIT_PATH = "/api/coderabbit";
-const SESSION_KEY = "gitreverse:coderabbit-post-copy-modal:v1";
+const SESSION_KEY = "gitreverse:coderabbit-prompt-modal:v2";
+const PROMPT_DELAY_MS = 5_000;
+type Trigger = "prompt_timer" | "post_copy";
 const EXPIRY_MS = 15_000;
 let handledInPage = false;
 
@@ -20,61 +22,74 @@ function markSessionHandled() {
   try { sessionStorage.setItem(SESSION_KEY, "1"); } catch { /* storage is optional */ }
 }
 
-function report(event: "Impression" | "Click" | "Close", mode: PromptCopyMode, method?: string) {
+function report(event: "Impression" | "Click" | "Close", mode: PromptCopyMode, trigger: Trigger, method?: string) {
   track(`CodeRabbit Modal ${event}`, {
     mode,
-    placement: "post-copy-modal",
+    placement: "prompt-modal",
+    trigger,
     ...(method ? { method } : {}),
   });
 }
 
-export function CodeRabbitPostCopyModal() {
+export function CodeRabbitPostCopyModal({ mode }: { mode: PromptCopyMode }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const activeMode = useRef<PromptCopyMode | null>(null);
+  const activeTrigger = useRef<Trigger | null>(null);
   const titleId = useId();
   const descriptionId = useId();
 
   useEffect(() => {
     const element = dialog.current;
     if (!element || typeof element.showModal !== "function" || sessionHandled()) return;
-    let pending: { mode: PromptCopyMode; url: string; at: number } | undefined;
+    const url = location.href;
+    const startedAt = performance.now();
+    const initialFocus = document.activeElement;
+    let lastEditAt = -Infinity;
+    const recordEdit = () => { lastEditAt = performance.now(); };
+    let trigger: Trigger = "prompt_timer";
+    let dueAt = startedAt + PROMPT_DELAY_MS;
+    let pending = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const cancelPending = () => {
       clearTimeout(timer);
-      pending = undefined;
+      pending = false;
     };
 
     const showWhenReady = () => {
       clearTimeout(timer);
       if (!pending) return;
-      const elapsed = performance.now() - pending.at;
-      if (sessionHandled() || pending.url !== location.href || elapsed >= EXPIRY_MS) {
+      const now = performance.now();
+      if (sessionHandled() || url !== location.href || now - startedAt >= EXPIRY_MS) {
         cancelPending();
+        return;
+      }
+      if (now < dueAt) {
+        timer = setTimeout(showWhenReady, dueAt - now);
         return;
       }
       if (document.visibilityState !== "visible") return;
       const active = document.activeElement;
       if (
-        (active instanceof HTMLElement && (active.isContentEditable ||
+        (active instanceof HTMLElement && (active !== initialFocus || now - lastEditAt < 1_000) &&
+          (active.isContentEditable ||
           active.matches('input:not([type="button"]):not([type="submit"]), textarea, select'))) ||
         document.querySelector("dialog[open], [role='dialog'][aria-modal='true']")
       ) {
         timer = setTimeout(showWhenReady, 250);
         return;
       }
-      const { mode } = pending;
       cancelPending();
       try { element.showModal(); } catch { return; }
-      activeMode.current = mode;
+      activeTrigger.current = trigger;
       markSessionHandled();
-      report("Impression", mode);
+      report("Impression", mode, trigger);
     };
 
     const onCopy = (event: Event) => {
-      const { mode } = (event as CustomEvent<{ mode: PromptCopyMode }>).detail ?? {};
-      if ((mode !== "repo" && mode !== "website") || pending || sessionHandled()) return;
-      pending = { mode, url: location.href, at: performance.now() };
+      const copiedMode = (event as CustomEvent<{ mode: PromptCopyMode }>).detail?.mode;
+      if (!pending || copiedMode !== mode || sessionHandled()) return;
+      trigger = "post_copy";
+      dueAt = performance.now();
       showWhenReady();
     };
 
@@ -90,25 +105,28 @@ export function CodeRabbitPostCopyModal() {
 
     document.addEventListener(PROMPT_COPY_SUCCEEDED, onCopy);
     document.addEventListener("visibilitychange", showWhenReady);
+    document.addEventListener("input", recordEdit);
     document.addEventListener("click", suppressAfterLink, true);
     document.addEventListener("auxclick", suppressAfterLink, true);
     window.addEventListener("pagehide", cancelPending);
+    timer = setTimeout(showWhenReady, PROMPT_DELAY_MS);
     return () => {
       cancelPending();
       document.removeEventListener(PROMPT_COPY_SUCCEEDED, onCopy);
       document.removeEventListener("visibilitychange", showWhenReady);
+      document.removeEventListener("input", recordEdit);
       document.removeEventListener("click", suppressAfterLink, true);
       document.removeEventListener("auxclick", suppressAfterLink, true);
       window.removeEventListener("pagehide", cancelPending);
     };
-  }, []);
+  }, [mode]);
 
   function finish(outcome: "Click" | "Close", method?: string) {
-    const mode = activeMode.current;
-    if (!dialog.current?.open || mode === null) return;
-    activeMode.current = null;
+    const trigger = activeTrigger.current;
+    if (!dialog.current?.open || trigger === null) return;
+    activeTrigger.current = null;
     dialog.current.close();
-    report(outcome, mode, method);
+    report(outcome, mode, trigger, method);
   }
 
   function dismiss(method: "close_button" | "escape" | "backdrop") {
