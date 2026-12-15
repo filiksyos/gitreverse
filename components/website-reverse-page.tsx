@@ -6,6 +6,7 @@ import { CodeRabbitBanner } from "@/components/coderabbit-banner";
 import { Navbar } from "@/components/navbar";
 import { PromptMarkdown } from "@/components/prompt-markdown";
 import { WebsiteDesignFlavorText } from "@/components/website-design-flavor-text";
+import { CodeRabbitPostCopyModal } from "@/components/coderabbit-post-copy-modal";
 import { copyPromptToClipboard } from "@/lib/copy-prompt-to-clipboard";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
 
@@ -291,6 +292,7 @@ export function WebsiteReversePage({
             data-results
             className="relative w-full max-w-2xl scroll-mt-24"
           >
+            <CodeRabbitPostCopyModal mode="website" />
             <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-xl bg-zinc-900" />
             <section className="relative z-10 rounded-xl border-[3px] border-zinc-900 bg-[#fafafa] p-6">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
