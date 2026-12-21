@@ -85,6 +85,6 @@ pnpm test:library
 
 ## License
 
-GitReverse's source code is licensed under the [MIT License](LICENSE).
+GitReverse material owned by Fili (filiksyos) is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). This change does not relicense material owned by other contributors. Copies previously distributed under MIT remain under those terms; the [previous MIT notice](LICENSE-MIT-LEGACY) is preserved for reference.
 
 Third-party dependencies and assets retain their respective licenses and rights. See the [sponsor asset sources](public/sponsors/SOURCES.md) for the existing brand-asset notices.
