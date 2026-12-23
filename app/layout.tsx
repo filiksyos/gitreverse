@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
-import { Suspense } from "react";
-import { GA4Consent } from "@/components/ga4-consent";
 import { AuthProvider } from "@/contexts/AuthContext";
 import "./globals.css";
 
@@ -56,7 +54,6 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col">
         <AuthProvider>{children}</AuthProvider>
         <Analytics />
-        <Suspense fallback={null}><GA4Consent /></Suspense>
       </body>
     </html>
   );

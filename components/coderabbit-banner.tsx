@@ -1,7 +1,6 @@
 "use client";
 
 import { track } from "@vercel/analytics";
-import { trackGA4 } from "@/lib/ga4";
 import { FounderExperimentSlot } from "@/components/founder-card";
 
 const CODERABBIT_LINK = "/api/coderabbit";
@@ -90,10 +89,11 @@ function OriginalCodeRabbitBanner({
     </>
   );
 
-  const trackClick = () => {
-    track("CodeRabbit Click", { placement: trackPlacement, variant: copy.variant });
-    trackGA4({ name: "sponsor_click", sponsor: "coderabbit", placement: trackPlacement });
-  };
+  const trackClick = () =>
+    track("CodeRabbit Click", {
+      placement: trackPlacement,
+      variant: copy.variant,
+    });
 
   if (embedded) {
     return (
@@ -102,7 +102,6 @@ function OriginalCodeRabbitBanner({
         target="_blank"
         rel="sponsored noopener noreferrer"
         onClick={trackClick}
-        onAuxClick={(event) => { if (event.button === 1) trackGA4({ name: "sponsor_click", sponsor: "coderabbit", placement: trackPlacement }); }}
         className={`group flex items-center gap-3 rounded-lg border-[2px] border-zinc-900/15 bg-white/70 px-3 py-2.5 transition-colors hover:bg-white ${className ?? ""}`}
       >
         {content}
@@ -117,7 +116,6 @@ function OriginalCodeRabbitBanner({
       target="_blank"
       rel="sponsored noopener noreferrer"
       onClick={trackClick}
-      onAuxClick={(event) => { if (event.button === 1) trackGA4({ name: "sponsor_click", sponsor: "coderabbit", placement: trackPlacement }); }}
       className={`group relative mt-4 block ${className ?? ""}`}
     >
       <div className="absolute inset-0 translate-x-1 translate-y-1 rounded-lg bg-zinc-900" />

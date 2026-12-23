@@ -1,7 +1,6 @@
 "use client";
 
 import { track } from "@vercel/analytics";
-import { trackGA4 } from "@/lib/ga4";
 
 export function AfterpackBanner({ className = "" }: { className?: string }) {
   return (
@@ -9,8 +8,7 @@ export function AfterpackBanner({ className = "" }: { className?: string }) {
       href="https://afterpack.dev"
       target="_blank"
       rel="sponsored noopener noreferrer"
-      onClick={() => { track("Sponsor Click", { sponsor: "afterpack", placement: "website-card" }); trackGA4({ name: "sponsor_click", sponsor: "afterpack", placement: "website-card" }); }}
-      onAuxClick={(event) => { if (event.button === 1) trackGA4({ name: "sponsor_click", sponsor: "afterpack", placement: "website-card" }); }}
+      onClick={() => track("Sponsor Click", { sponsor: "afterpack", placement: "website-card" })}
       className={`group flex items-center gap-3 rounded-lg border-[2px] border-zinc-900/15 bg-white/70 px-3 py-2.5 transition-colors hover:bg-white ${className}`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}

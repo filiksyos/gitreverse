@@ -17,7 +17,6 @@ import { RepoPromptCta } from "@/components/repo-prompt-cta";
 import { REPO_CTA_START } from "@/lib/prompt-cta";
 import { CodeRabbitPostCopyModal } from "@/components/coderabbit-post-copy-modal";
 import { copyPromptToClipboard } from "@/lib/copy-prompt-to-clipboard";
-import { trackGA4 } from "@/lib/ga4";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
 import {
   type HistoryEntry,
@@ -105,7 +104,6 @@ export function ReversePromptHome({
             )
           );
         }
-        if (data.prompt.trim()) trackGA4({ name: "prompt_generation", mode: "repo" });
       } else {
         setError("No prompt in response.");
       }

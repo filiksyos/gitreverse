@@ -1,5 +1,4 @@
 import { track } from "@vercel/analytics";
-import { trackGA4 } from "@/lib/ga4";
 import { buildPartnerDestinationUrl } from "@/lib/partner-preview";
 import type { PartnerPreviewConfig } from "@/lib/partner-preview";
 
@@ -24,11 +23,13 @@ export function PartnerButton({ config, prompt, placement }: PartnerButtonProps)
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${config.label} with your product`}
-      onClick={() => {
-        track("Partner Preview Click", { placement, label: config.label, hasQueryParam: Boolean(config.queryParam) });
-        trackGA4({ name: "sponsor_click", sponsor: "partner", placement });
-      }}
-      onAuxClick={(event) => { if (event.button === 1) trackGA4({ name: "sponsor_click", sponsor: "partner", placement }); }}
+      onClick={() =>
+        track("Partner Preview Click", {
+          placement,
+          label: config.label,
+          hasQueryParam: Boolean(config.queryParam),
+        })
+      }
       className="group/partner relative inline-flex rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2"
     >
       <span className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-zinc-900 transition-transform group-hover/partner:translate-x-px group-hover/partner:translate-y-px" />
