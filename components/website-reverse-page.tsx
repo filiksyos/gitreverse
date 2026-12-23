@@ -8,6 +8,7 @@ import { PromptMarkdown } from "@/components/prompt-markdown";
 import { WebsiteDesignFlavorText } from "@/components/website-design-flavor-text";
 import { CodeRabbitPostCopyModal } from "@/components/coderabbit-post-copy-modal";
 import { copyPromptToClipboard } from "@/lib/copy-prompt-to-clipboard";
+import { trackGA4 } from "@/lib/ga4";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
 
 type WebsiteReversePageProps = {
@@ -47,6 +48,13 @@ export function WebsiteReversePage({
     setPrompt(null);
     setStatusLine("Checking if it's cached…");
 
+    let reported = false;
+    function reportPrompt(value: string) {
+      if (!reported && value.trim()) {
+        reported = true;
+        trackGA4({ name: "prompt_generation", mode: "website" });
+      }
+    }
     try {
       const res = await fetch("/api/reverse-website", {
         method: "POST",
@@ -70,6 +78,7 @@ export function WebsiteReversePage({
         }
         if (data.prompt) {
           setPrompt(data.prompt);
+          reportPrompt(data.prompt);
           if (data.fromCache) setStatusLine("Loaded from cache");
         } else {
           throw new Error("No prompt returned.");
@@ -114,6 +123,7 @@ export function WebsiteReversePage({
             }
             if (event === "done" && typeof json.prompt === "string") {
               setPrompt(json.prompt);
+              reportPrompt(json.prompt);
               if (json.fromCache) setStatusLine("Loaded from cache");
             }
             if (event === "error" && typeof json.error === "string") {
