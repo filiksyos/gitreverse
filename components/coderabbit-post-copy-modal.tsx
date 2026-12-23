@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { track } from "@vercel/analytics";
+import { trackUmami } from "@/lib/umami";
 
 import { PROMPT_COPY_SUCCEEDED, type PromptCopyMode } from "@/lib/copy-prompt-to-clipboard";
 
@@ -127,6 +128,7 @@ export function CodeRabbitPostCopyModal({ mode }: { mode: PromptCopyMode }) {
     activeTrigger.current = null;
     dialog.current.close();
     report(outcome, mode, trigger, method);
+    if (outcome === "Click") trackUmami({ name: "sponsor_click", sponsor: "coderabbit", placement: "prompt-modal", trigger });
   }
 
   function dismiss(method: "close_button" | "escape" | "backdrop") {
