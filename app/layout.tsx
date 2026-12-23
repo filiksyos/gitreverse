@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { UmamiAnalytics, AnalyticsPrivacyLink } from "@/components/umami-analytics";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { AuthProvider } from "@/contexts/AuthContext";
@@ -54,6 +56,8 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col">
         <AuthProvider>{children}</AuthProvider>
         <Analytics />
+        <Suspense fallback={null}><UmamiAnalytics /></Suspense>
+        <AnalyticsPrivacyLink />
       </body>
     </html>
   );

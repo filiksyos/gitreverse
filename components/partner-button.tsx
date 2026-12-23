@@ -1,4 +1,5 @@
 import { track } from "@vercel/analytics";
+import { trackUmami } from "@/lib/umami";
 import { buildPartnerDestinationUrl } from "@/lib/partner-preview";
 import type { PartnerPreviewConfig } from "@/lib/partner-preview";
 
@@ -23,13 +24,11 @@ export function PartnerButton({ config, prompt, placement }: PartnerButtonProps)
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${config.label} with your product`}
-      onClick={() =>
-        track("Partner Preview Click", {
-          placement,
-          label: config.label,
-          hasQueryParam: Boolean(config.queryParam),
-        })
-      }
+      onClick={() => {
+        track("Partner Preview Click", { placement, label: config.label, hasQueryParam: Boolean(config.queryParam) });
+        trackUmami({ name: "sponsor_click", sponsor: "partner", placement });
+      }}
+      onAuxClick={(event) => { if (event.button === 1) trackUmami({ name: "sponsor_click", sponsor: "partner", placement }); }}
       className="group/partner relative inline-flex rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2"
     >
       <span className="absolute inset-0 translate-x-0.5 translate-y-0.5 rounded bg-zinc-900 transition-transform group-hover/partner:translate-x-px group-hover/partner:translate-y-px" />
