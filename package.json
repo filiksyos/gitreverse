@@ -10,7 +10,6 @@
     "lint": "eslint",
     "test:titles": "node --env-file=.env.local scripts/test-titles.mjs",
     "db:migrate:title": "node --env-file=.env.local scripts/apply-title-migration.mjs",
-    "test:ga4": "node --import tsx --test tests/ga4-analytics.test.ts tests/copy-prompt-to-clipboard.test.ts",
     "test:library": "node --import tsx --test tests/library-*.test.ts",
     "test:cache-security": "node --conditions=react-server --import tsx --test tests/cache-security*.test.ts"
   },

@@ -9,8 +9,6 @@ function stubBrowser(
   const events: unknown[][] = [];
   for (const [key, value] of Object.entries({
     navigator: { clipboard: { writeText } },
-    location: { href: "https://gitreverse.com/repo/name" },
-    document: { dispatchEvent: () => true },
     window: { va: (...args: unknown[]) => events.push(args) },
   })) {
     const original = Object.getOwnPropertyDescriptor(globalThis, key);
