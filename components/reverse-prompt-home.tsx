@@ -15,7 +15,6 @@ import {
 import { parseGitHubRepoInput } from "@/lib/parse-github-repo";
 import { RepoPromptCta } from "@/components/repo-prompt-cta";
 import { REPO_CTA_START } from "@/lib/prompt-cta";
-import { CodeRabbitPostCopyModal } from "@/components/coderabbit-post-copy-modal";
 import { copyPromptToClipboard } from "@/lib/copy-prompt-to-clipboard";
 import { trackUmami } from "@/lib/umami";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
@@ -531,7 +530,6 @@ export function ReversePromptHome({
             data-results
             className="relative w-full max-w-2xl scroll-mt-24"
           >
-            <CodeRabbitPostCopyModal mode="repo" />
             <div className="absolute inset-0 translate-x-2 translate-y-2 rounded-xl bg-zinc-900" />
             <section className="relative z-10 rounded-xl border-[3px] border-zinc-900 bg-[#fafafa] p-6">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
