@@ -195,7 +195,7 @@ export function Navbar({ isSubscriber: isSubscriberProp, creditBalance: creditBa
   const pathname = usePathname();
   const homeHref = useAppHref("/");
   const communityHref = useAppHref("/community");
-  const privacyHref = useAppHref("/privacy");
+  const legalHref = useAppHref("/privacy");
   const historyHref = useAppHref("/history");
   const {
     user,
@@ -357,7 +357,6 @@ export function Navbar({ isSubscriber: isSubscriberProp, creditBalance: creditBa
     <>
       <nav className="sticky top-0 z-50 border-b-[3px] border-zinc-900 bg-[#FFFDF8]">
       <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-1.5 px-3 sm:gap-3 sm:px-6">
-        <div className="flex shrink-0 flex-col leading-none">
         <Link
           href={homeHref}
           className="shrink-0 text-lg font-bold tracking-tight transition-transform hover:-translate-y-0.5 sm:text-xl"
@@ -366,8 +365,6 @@ export function Navbar({ isSubscriber: isSubscriberProp, creditBalance: creditBa
           <span className="text-zinc-900">Git</span>
           <span className="text-[#d31611]">Reverse</span>
         </Link>
-          <Link href={privacyHref} className="text-xs leading-none text-zinc-600 underline underline-offset-2">Analytics privacy</Link>
-        </div>
 
         <div className="flex shrink-0 flex-nowrap items-center justify-end gap-1.5 sm:gap-2">
           <CommunityNavLink isActive={pathname === "/community"} href={communityHref} />
@@ -454,6 +451,14 @@ export function Navbar({ isSubscriber: isSubscriberProp, creditBalance: creditBa
                           Subscription
                         </button>
                       ) : null}
+                      <Link
+                        href={legalHref}
+                        role="menuitem"
+                        className="block border-b-2 border-zinc-200 px-4 py-3 text-left text-sm font-semibold text-zinc-900 hover:bg-zinc-50"
+                        onClick={() => setMenuOpen(false)}
+                      >
+                        Legal
+                      </Link>
                       <button
                         type="button"
                         role="menuitem"

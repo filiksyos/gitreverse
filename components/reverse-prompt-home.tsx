@@ -647,6 +647,10 @@ export function ReversePromptHome({
             >
               Advertise
             </Link>
+            <span className="mx-2 text-zinc-300" aria-hidden>·</span>
+            <Link href="/privacy" className="underline underline-offset-2 hover:text-zinc-700">
+              Legal
+            </Link>
           </p>
         </footer>
       ) : null}
