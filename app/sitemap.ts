@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
 import { getSupabase } from "@/lib/supabase";
 
+export const revalidate = 300;
+
 const BASE_URL = "https://gitreverse.com";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -27,7 +29,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const { data } = await supabase
         .from("prompt_cache")
         .select("owner, repo, cached_at")
-        .order("cached_at", { ascending: false });
+        .order("cached_at", { ascending: false })
+        .abortSignal(AbortSignal.timeout(5_000));
 
       if (data) {
         dynamicRoutes = data.map((row) => ({
