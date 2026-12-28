@@ -34,6 +34,7 @@ export default async function WebsiteSlugPage({
 
   return (
     <WebsiteReversePage
+      key={parsed.url}
       siteSlug={slug}
       targetUrl={parsed.url}
     />

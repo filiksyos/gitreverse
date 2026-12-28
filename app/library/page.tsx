@@ -42,11 +42,19 @@ const getCachedInitialLibrary = unstable_cache(
 export default async function LibraryRoute() {
   let initial: LibraryResult = { data: [], total: 0 };
   let initialError: string | undefined;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    initial = await getCachedInitialLibrary();
+    initial = await Promise.race([
+      getCachedInitialLibrary(),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("Initial library request timed out.")), 5_000);
+      }),
+    ]);
   } catch (error) {
     console.error("[library] initial fetch failed:", error);
     initialError = "The library is temporarily unavailable. Please try again.";
+  } finally {
+    clearTimeout(timeout);
   }
   const { data: initialData, total: initialTotal } = initial;
 

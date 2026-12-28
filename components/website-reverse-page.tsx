@@ -9,6 +9,7 @@ import { WebsiteDesignFlavorText } from "@/components/website-design-flavor-text
 import { copyPromptToClipboard } from "@/lib/copy-prompt-to-clipboard";
 import { trackUmami } from "@/lib/umami";
 import { parseWebsiteInput, urlToSlug } from "@/lib/parse-website-input";
+import { appHref } from "@/lib/site-url";
 
 type WebsiteReversePageProps = {
   siteSlug: string;
@@ -29,8 +30,8 @@ export function WebsiteReversePage({
 }: WebsiteReversePageProps) {
   const router = useRouter();
 
-  const [currentSlug, setCurrentSlug] = useState(siteSlug);
-  const [currentTargetUrl, setCurrentTargetUrl] = useState(targetUrl);
+  const currentSlug = siteSlug;
+  const currentTargetUrl = targetUrl;
   const [inputValue, setInputValue] = useState(targetUrl);
 
   const [prompt, setPrompt] = useState<string | null>(null);
@@ -45,6 +46,7 @@ export function WebsiteReversePage({
     setLoading(true);
     setError(null);
     setPrompt(null);
+    setCopied(false);
     setStatusLine("Checking if it's cached…");
 
     let reported = false;
@@ -92,6 +94,7 @@ export function WebsiteReversePage({
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
+      let completed = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -120,7 +123,8 @@ export function WebsiteReversePage({
             if (event === "status" && typeof json.message === "string") {
               setStatusLine(json.message);
             }
-            if (event === "done" && typeof json.prompt === "string") {
+            if (event === "done" && typeof json.prompt === "string" && json.prompt.trim()) {
+              completed = true;
               setPrompt(json.prompt);
               reportPrompt(json.prompt);
               if (json.fromCache) setStatusLine("Loaded from cache");
@@ -135,6 +139,7 @@ export function WebsiteReversePage({
           }
         }
       }
+      if (!completed) throw new Error("Website reverse was interrupted before a prompt was ready. Please try again.");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -179,13 +184,16 @@ export function WebsiteReversePage({
     }
 
     const slug = urlToSlug(parsed.hostname);
-    setCurrentSlug(slug);
-    setCurrentTargetUrl(parsed.url);
-    router.replace(
-      `/website/${encodeURIComponent(slug)}?url=${encodeURIComponent(parsed.url)}`,
-      { scroll: false }
-    );
-    void run(slug, parsed.url);
+    if (parsed.url === currentTargetUrl) {
+      void run(slug, parsed.url);
+      return;
+    }
+    const path = `/website/${encodeURIComponent(slug)}?url=${encodeURIComponent(parsed.url)}`;
+    const href = appHref(window.location.host, path);
+    // Website-reverse subdomains rewrite every non-API route back to their own target.
+    // Navigate to the main application instead of silently loading the old target.
+    if (href.startsWith("http")) window.location.assign(href);
+    else router.replace(href, { scroll: false });
   }
 
   const displayHost = hostnameOf(currentTargetUrl, currentSlug);
