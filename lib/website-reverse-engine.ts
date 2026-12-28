@@ -188,7 +188,10 @@ export async function ensureWebsiteReversed(opts: {
     console.log(
       `[reverse-website] evidence FAILED after ${Date.now() - evidenceStartedAt}ms: ${msg}`
     );
-    return { ok: false, error: msg, status: 502 };
+    const unsupported = /do not support this site|not support this site/i.test(msg);
+    return { ok: false, error: unsupported
+      ? "This website is not supported by our current scraping provider. Try a different website."
+      : "We couldn’t retrieve enough information from this website. Please try again or choose a different site.", status: 502 };
   }
 
   onStatus?.("Understanding design");
