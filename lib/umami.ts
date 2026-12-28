@@ -1,3 +1,7 @@
+import {
+  firstModalStep, isModalExperimentActive, type ModalArm, type ModalClickSurface, type ModalStep,
+} from "./coderabbit-modal-experiment";
+
 /** Minimal, manually constructed Umami payloads. No third-party script, cookies,
  * session IDs, replay, arbitrary URLs, or storage beyond a visitor's opt-out. */
 const ENDPOINT = "https://gateway.umami.is/api/send";
@@ -8,7 +12,8 @@ type Placement = "home-card" | "repo-card" | "website-card" | "prompt-modal" | "
 export type AnalyticsEvent =
   | { name: "prompt_generation" | "prompt_copy"; mode: Mode }
   | { name: "sponsor_click"; sponsor: "coderabbit" | "afterpack" | "partner"; placement: Placement; trigger?: "prompt_timer" | "post_copy" }
-  | { name: "community_download" };
+  | { name: "community_download" }
+  | { name: "coderabbit_modal_trigger_ab_v1"; arm: ModalArm; mode: Mode; step: ModalStep; click_surface?: ModalClickSurface };
 type SafePage = { url: string; title: string };
 type SafePayload = SafePage & { website: string; hostname: string; referrer: string; name?: AnalyticsEvent["name"]; data?: Record<string, string> };
 const FIXED: Record<string, string> = {
@@ -57,6 +62,17 @@ export function safeEvent(event: AnalyticsEvent): Pick<SafePayload, "name" | "da
           !["home-card", "repo-card", "website-card", "prompt-modal", "partner-preview"].includes(event.placement)) return null;
       const data: Record<string, string> = { sponsor: event.sponsor, placement: event.placement };
       if (event.trigger === "prompt_timer" || event.trigger === "post_copy") data.trigger = event.trigger;
+      return { name: event.name, data };
+    }
+    case "coderabbit_modal_trigger_ab_v1": {
+      const { arm, mode, step, click_surface } = event;
+      if (!["timer_or_copy", "copy_only"].includes(arm) || !["repo", "website"].includes(mode) ||
+          !["eligible_result", "modal_impression", "copy", "click"].includes(step)) return null;
+      const data: Record<string, string> = { arm, mode, step };
+      if (step === "click") {
+        if (click_surface !== "modal" && click_surface !== "other") return null;
+        data.click_surface = click_surface;
+      }
       return { name: event.name, data };
     }
     case "community_download": return { name: event.name, data: { placement: "make-post" } };
@@ -111,10 +127,29 @@ export function observeUmamiNavigation() {
   lastKey = key; previousPage = page;
   send(page);
 }
+export function trackModalExperimentStep(step: ModalStep, click_surface?: ModalClickSurface) {
+  // Do not set experiment flags when the visitor has opted out or the host is not supported.
+  if (!isModalExperimentActive() || !enabled()) return;
+  try {
+    const state = firstModalStep(window.sessionStorage, step);
+    if (!state) return;
+    const safe = safeEvent({
+      name: "coderabbit_modal_trigger_ab_v1", arm: state.arm, mode: state.mode, step, click_surface,
+    });
+    if (!safe) return;
+    observeUmamiNavigation();
+    send(safePage(window.location.pathname), safe);
+  } catch { /* session storage/analytics must not affect the app */ }
+}
+
 export function trackUmami(event: AnalyticsEvent) {
   if (!enabled()) return;
   const safe = safeEvent(event);
   if (!safe) return;
   observeUmamiNavigation();
   send(safePage(window.location.pathname), safe);
+  if (event.name === "prompt_copy") trackModalExperimentStep("copy");
+  if (event.name === "sponsor_click" && event.sponsor === "coderabbit") {
+    trackModalExperimentStep("click", event.placement === "prompt-modal" ? "modal" : "other");
+  }
 }
