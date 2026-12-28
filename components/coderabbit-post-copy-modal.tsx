@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { track } from "@vercel/analytics";
-import { trackUmami } from "@/lib/umami";
+import { optedOut, trackModalExperimentStep, trackUmami } from "@/lib/umami";
+import { enrollModalTab, isModalExperimentActive, type ModalArm } from "@/lib/coderabbit-modal-experiment";
 
 import { PROMPT_COPY_SUCCEEDED, type PromptCopyMode } from "@/lib/copy-prompt-to-clipboard";
 
@@ -42,12 +43,14 @@ export function CodeRabbitPostCopyModal({ mode }: { mode: PromptCopyMode }) {
     const element = dialog.current;
     if (!element || typeof element.showModal !== "function" || sessionHandled()) return;
     const url = location.href;
-    const startedAt = performance.now();
     const initialFocus = document.activeElement;
     let lastEditAt = -Infinity;
     const recordEdit = () => { lastEditAt = performance.now(); };
+    let arm: ModalArm = "timer_or_copy";
+    let initialized = false;
     let trigger: Trigger = "prompt_timer";
-    let dueAt = startedAt + PROMPT_DELAY_MS;
+    let dueAt = Infinity;
+    let expiresAt = Infinity;
     let pending = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -58,12 +61,13 @@ export function CodeRabbitPostCopyModal({ mode }: { mode: PromptCopyMode }) {
 
     const showWhenReady = () => {
       clearTimeout(timer);
-      if (!pending) return;
+      if (!pending || !initialized) return;
       const now = performance.now();
-      if (sessionHandled() || url !== location.href || now - startedAt >= EXPIRY_MS) {
+      if (sessionHandled() || url !== location.href || now >= expiresAt) {
         cancelPending();
         return;
       }
+      if (dueAt === Infinity) return; // Control waits for successful copy.
       if (now < dueAt) {
         timer = setTimeout(showWhenReady, dueAt - now);
         return;
@@ -84,13 +88,39 @@ export function CodeRabbitPostCopyModal({ mode }: { mode: PromptCopyMode }) {
       activeTrigger.current = trigger;
       markSessionHandled();
       report("Impression", mode, trigger);
+      trackModalExperimentStep("modal_impression");
+    };
+
+    const initializeWhenVisible = () => {
+      if (initialized || !pending || document.visibilityState !== "visible" ||
+          url !== location.href || sessionHandled()) return;
+      initialized = true;
+      if (isModalExperimentActive() && !optedOut()) {
+        try {
+          arm = enrollModalTab(window.sessionStorage, mode)?.arm ?? arm;
+          trackModalExperimentStep("eligible_result");
+        } catch { /* unavailable storage retains the current modal policy */ }
+      }
+      if (arm === "timer_or_copy") {
+        const now = performance.now();
+        dueAt = now + PROMPT_DELAY_MS;
+        expiresAt = now + EXPIRY_MS;
+      }
+    };
+
+    const onVisibility = () => {
+      initializeWhenVisible();
+      showWhenReady();
     };
 
     const onCopy = (event: Event) => {
       const copiedMode = (event as CustomEvent<{ mode: PromptCopyMode }>).detail?.mode;
       if (!pending || copiedMode !== mode || sessionHandled()) return;
+      initializeWhenVisible();
+      if (!initialized) return;
       trigger = "post_copy";
       dueAt = performance.now();
+      if (arm === "copy_only") expiresAt = dueAt + EXPIRY_MS;
       showWhenReady();
     };
 
@@ -105,16 +135,16 @@ export function CodeRabbitPostCopyModal({ mode }: { mode: PromptCopyMode }) {
     };
 
     document.addEventListener(PROMPT_COPY_SUCCEEDED, onCopy);
-    document.addEventListener("visibilitychange", showWhenReady);
+    document.addEventListener("visibilitychange", onVisibility);
     document.addEventListener("input", recordEdit);
     document.addEventListener("click", suppressAfterLink, true);
     document.addEventListener("auxclick", suppressAfterLink, true);
     window.addEventListener("pagehide", cancelPending);
-    timer = setTimeout(showWhenReady, PROMPT_DELAY_MS);
+    onVisibility();
     return () => {
       cancelPending();
       document.removeEventListener(PROMPT_COPY_SUCCEEDED, onCopy);
-      document.removeEventListener("visibilitychange", showWhenReady);
+      document.removeEventListener("visibilitychange", onVisibility);
       document.removeEventListener("input", recordEdit);
       document.removeEventListener("click", suppressAfterLink, true);
       document.removeEventListener("auxclick", suppressAfterLink, true);
