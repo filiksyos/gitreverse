@@ -1,5 +1,5 @@
 import { callQuickLlm, resolveLlmTarget } from "@/lib/quick-llm";
-import { appendDesignSystemLink } from "@/lib/website-prompt-utils";
+import { appendDesignSystemLink, stripDesignSystemLink } from "@/lib/website-prompt-utils";
 import { buildWebsiteDesignSystemPrompt } from "@/lib/website-design-system-prompt";
 import { WEBSITE_REVERSE_SYSTEM_PROMPT } from "@/lib/website-reverse-system-prompt";
 import {
@@ -13,12 +13,14 @@ import {
   writeWebsiteReverse,
 } from "@/lib/website-reverse-storage";
 
+import { withWebsiteDeadline } from "@/lib/website-reverse-deadline";
+
 export type WebsiteReverseResult =
   | {
       ok: true;
       prompt: string;
       designMd: string;
-      designPath: string;
+      designPath: string | null;
       fromCache: boolean;
     }
   | { ok: false; error: string; status: number };
@@ -134,33 +136,42 @@ export async function ensureWebsiteReversed(opts: {
   targetUrl: string;
   onStatus?: (message: string) => void;
   force?: boolean;
+  signal?: AbortSignal;
 }): Promise<WebsiteReverseResult> {
-  const { slug, targetUrl, onStatus, force } = opts;
+  const { slug, targetUrl, onStatus, force, signal } = opts;
+  const requestStartedAt = Date.now();
+  let cacheAvailable = true;
+  async function stage<T>(
+    name: string, timeoutMs: number,
+    work: (signal: AbortSignal) => Promise<T>
+  ): Promise<T> {
+    const started = Date.now();
+    console.log(`[reverse-website] stage=${name} started`);
+    try {
+      const value = await withWebsiteDeadline(signal, timeoutMs, work);
+      console.log(`[reverse-website] stage=${name} completed elapsed=${Date.now() - started}ms`);
+      return value;
+    } catch (error) {
+      console.log(`[reverse-website] stage=${name} failed elapsed=${Date.now() - started}ms`);
+      throw error;
+    }
+  }
 
   if (!force) {
-    const cached = await readWebsiteReverse(slug);
+    let cached: Awaited<ReturnType<typeof readWebsiteReverse>> = null;
+    try {
+      cached = await stage("cache_read", 5_000, (stageSignal) => readWebsiteReverse(slug, stageSignal, true));
+    } catch {
+      signal?.throwIfAborted();
+      cacheAvailable = false;
+    }
     if (cached) {
       if (cached.meta.targetUrl !== targetUrl) {
         return { ok: false, error: "Website slug is already bound to a different URL.", status: 409 };
       }
-      const prompt = appendDesignSystemLink(cached.meta.prompt, slug);
-      if (prompt !== cached.meta.prompt) {
-        // Heal stale design-system URLs in the cache (api → /designs, etc.)
-        void writeWebsiteReverse({
-          slug,
-          targetUrl: cached.meta.targetUrl,
-          designMd: cached.designMd,
-          prompt,
-        }).catch((e) => {
-          console.warn(
-            `[reverse-website] failed to heal design link for ${slug}:`,
-            e instanceof Error ? e.message : e
-          );
-        });
-      }
       return {
         ok: true,
-        prompt,
+        prompt: appendDesignSystemLink(cached.meta.prompt, slug),
         designMd: cached.designMd,
         designPath: designApiPath(slug),
         fromCache: true,
@@ -168,26 +179,20 @@ export async function ensureWebsiteReversed(opts: {
     }
   }
 
-  const requestStartedAt = Date.now();
   const llm = resolveLlmTarget();
   if ("error" in llm) {
-    return { ok: false, error: llm.error, status: 500 };
+    console.log("[reverse-website] model configuration unavailable");
+    return { ok: false, error: "Website generation is temporarily unavailable. Please try again later.", status: 503 };
   }
 
   onStatus?.("Visiting site");
   let evidence: WebsiteEvidence;
-  const evidenceStartedAt = Date.now();
   try {
-    evidence = await gatherWebsiteEvidence(targetUrl);
+    evidence = await stage("crawl", 76_000, (stageSignal) => gatherWebsiteEvidence(targetUrl, stageSignal));
     onStatus?.(evidenceStatusMessage(evidence.source));
-    console.log(
-      `[reverse-website] evidence source=${evidence.source} elapsed=${Date.now() - evidenceStartedAt}ms`
-    );
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    console.log(
-      `[reverse-website] evidence FAILED after ${Date.now() - evidenceStartedAt}ms: ${msg}`
-    );
+  } catch (error) {
+    signal?.throwIfAborted();
+    const msg = error instanceof Error ? error.message : "";
     const unsupported = /do not support this site|not support this site/i.test(msg);
     return { ok: false, error: unsupported
       ? "This website is not supported by our current scraping provider. Try a different website."
@@ -196,68 +201,62 @@ export async function ensureWebsiteReversed(opts: {
 
   onStatus?.("Understanding design");
   onStatus?.("Writing design.md");
-  const designStartedAt = Date.now();
-  const designResult = await callQuickLlm(
-    llm,
-    buildWebsiteDesignSystemPrompt(),
-    buildDesignUserMessage({
-      targetUrl,
-      evidence,
-    }),
-    12_000
-  );
-  console.log(
-    `[reverse-website] design.md elapsed=${Date.now() - designStartedAt}ms`
-  );
+  let designResult: Awaited<ReturnType<typeof callQuickLlm>>;
+  try {
+    designResult = await stage("design_model", 65_000, (stageSignal) => callQuickLlm(
+      llm, buildWebsiteDesignSystemPrompt(), buildDesignUserMessage({ targetUrl, evidence }), 12_000, stageSignal
+    ));
+  } catch {
+    signal?.throwIfAborted();
+    return { ok: false, error: "Design generation timed out. Please try again.", status: 504 };
+  }
   if (!designResult.ok) {
-    return { ok: false, error: designResult.error, status: designResult.status };
+    console.log(`[reverse-website] stage=design_model status=${designResult.status}`);
+    return { ok: false, error: "Design generation is temporarily unavailable. Please try again.", status: designResult.status };
   }
 
   onStatus?.("Reverse engineering prompt");
-  const promptStartedAt = Date.now();
-  const promptResult = await callQuickLlm(
-    llm,
-    WEBSITE_REVERSE_SYSTEM_PROMPT,
-    buildReversePromptUserMessage({
-      targetUrl,
-      evidence,
-      designMd: designResult.text,
-    }),
-    4096
-  );
-  console.log(
-    `[reverse-website] prompt elapsed=${Date.now() - promptStartedAt}ms`
-  );
+  let promptResult: Awaited<ReturnType<typeof callQuickLlm>>;
+  try {
+    promptResult = await stage("prompt_model", 45_000, (stageSignal) => callQuickLlm(
+      llm, WEBSITE_REVERSE_SYSTEM_PROMPT,
+      buildReversePromptUserMessage({ targetUrl, evidence, designMd: designResult.text }), 4096, stageSignal
+    ));
+  } catch {
+    signal?.throwIfAborted();
+    return { ok: false, error: "Prompt generation timed out. Please try again.", status: 504 };
+  }
   if (!promptResult.ok) {
-    return { ok: false, error: promptResult.error, status: promptResult.status };
+    console.log(`[reverse-website] stage=prompt_model status=${promptResult.status}`);
+    return { ok: false, error: "Prompt generation is temporarily unavailable. Please try again.", status: promptResult.status };
   }
 
   const finalPrompt = appendDesignSystemLink(promptResult.text, slug);
-  console.log(
-    `[reverse-website] TOTAL elapsed=${Date.now() - requestStartedAt}ms`
-  );
-
-  try {
-    await writeWebsiteReverse({
-      slug,
-      targetUrl,
-      designMd: designResult.text,
-      prompt: finalPrompt,
-    });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    return {
-      ok: false,
-      error: `Failed to save cache: ${msg}`,
-      status: 500,
-    };
+  let cached = false;
+  // A cache outage must not discard an otherwise successful paid generation.
+  // Never publish an unconfirmed shared design URL: supply the full design inline instead.
+  if (cacheAvailable) {
+    onStatus?.("Saving result");
+    try {
+      await stage("cache_write", 5_000, (stageSignal) => writeWebsiteReverse({
+        slug, targetUrl, designMd: designResult.text, prompt: finalPrompt, signal: stageSignal
+      }));
+      cached = true;
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof Error && error.message === "Website slug is already bound to a different URL.") {
+        return { ok: false, error: error.message, status: 409 };
+      }
+      if (force) return { ok: false, error: "Could not save the refreshed result. Please try again.", status: 503 };
+    }
   }
+  console.log(`[reverse-website] completed elapsed=${Date.now() - requestStartedAt}ms cache_saved=${cached}`);
 
   return {
     ok: true,
-    prompt: finalPrompt,
+    prompt: cached ? finalPrompt : `${stripDesignSystemLink(promptResult.text)}\n\n## Design system\n\n${designResult.text}`,
     designMd: designResult.text,
-    designPath: designApiPath(slug),
+    designPath: cached ? designApiPath(slug) : null,
     fromCache: false,
   };
 }

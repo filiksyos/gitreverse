@@ -5,91 +5,44 @@ import {
   type WebsiteReverseResult,
 } from "@/lib/website-reverse-engine";
 import { readWebsiteReverse } from "@/lib/website-reverse-storage";
+import { WEBSITE_REVERSE_TIMEOUT_MS, WEBSITE_REVERSE_TIMEOUT_MESSAGE, withWebsiteDeadline } from "@/lib/website-reverse-deadline";
+import { websiteReverseStream } from "@/lib/website-reverse-stream";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-const ROUTE_TIMEOUT_MS = 240_000;
 const inFlight = new Map<string, Promise<WebsiteReverseResult>>();
-
-function encodeSse(event: string, data: unknown): string {
-  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-}
 
 async function executeWebsiteReverse(opts: {
   slug: string;
   targetUrl: string;
   stream: boolean;
   force?: boolean;
+  signal: AbortSignal;
 }): Promise<NextResponse> {
-  const { slug, targetUrl, stream, force } = opts;
+  const { slug, targetUrl, stream, force, signal } = opts;
 
   if (!stream) {
-    const existing = inFlight.get(slug);
-    if (existing) {
-      const result = await existing;
-      if (!result.ok) {
-        return NextResponse.json({ error: result.error }, { status: result.status });
-      }
-      return NextResponse.json({
-        prompt: result.prompt,
-        designPath: result.designPath,
-        fromCache: result.fromCache,
-      });
+    // Only share requests for the exact same target and refresh mode.
+    const key = JSON.stringify([slug, targetUrl, !!force]);
+    let promise = inFlight.get(key);
+    if (!promise) {
+      promise = withWebsiteDeadline(signal, WEBSITE_REVERSE_TIMEOUT_MS, (stageSignal) =>
+        ensureWebsiteReversed({ slug, targetUrl, force, signal: stageSignal })
+      ).finally(() => inFlight.delete(key));
+      inFlight.set(key, promise);
     }
-
-    const promise = ensureWebsiteReversed({ slug, targetUrl, force });
-    inFlight.set(slug, promise);
-    try {
-      const result = await promise;
-      if (!result.ok) {
-        return NextResponse.json({ error: result.error }, { status: result.status });
-      }
-      return NextResponse.json({
-        prompt: result.prompt,
-        designPath: result.designPath,
-        fromCache: result.fromCache,
-      });
-    } finally {
-      inFlight.delete(slug);
-    }
+    const result = await promise;
+    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json({
+      prompt: result.prompt, designPath: result.designPath, fromCache: result.fromCache,
+    });
   }
 
-  const encoder = new TextEncoder();
-  const streamBody = new ReadableStream({
-    async start(controller) {
-      const send = (event: string, data: unknown) => {
-        controller.enqueue(encoder.encode(encodeSse(event, data)));
-      };
-
-      try {
-        const result = await ensureWebsiteReversed({
-          slug,
-          targetUrl,
-          force,
-          onStatus: (message) => send("status", { message }),
-        });
-
-        if (!result.ok) {
-          send("error", { error: result.error });
-          controller.close();
-          return;
-        }
-
-        send("done", {
-          prompt: result.prompt,
-          designPath: result.designPath,
-          fromCache: result.fromCache,
-        });
-      } catch (e) {
-        const msg = e instanceof Error ? e.message : String(e);
-        send("error", { error: msg });
-      } finally {
-        controller.close();
-      }
-    },
-  });
-
+  const streamBody = websiteReverseStream((stageSignal, onStatus) =>
+    ensureWebsiteReversed({ slug, targetUrl, force, signal: stageSignal, onStatus }),
+    signal
+  );
   return new NextResponse(streamBody, {
     status: 200,
     headers: {
@@ -138,9 +91,11 @@ export async function POST(request: NextRequest) {
 
   let targetUrl = body.targetUrl?.trim();
   if (!targetUrl) {
-    const cached = await readWebsiteReverse(siteSlug);
-    if (cached?.meta.targetUrl) {
-      targetUrl = cached.meta.targetUrl;
+    try {
+      const cached = await withWebsiteDeadline(request.signal, 5_000, (signal) => readWebsiteReverse(siteSlug, signal, true));
+      if (cached?.meta.targetUrl) targetUrl = cached.meta.targetUrl;
+    } catch {
+      return NextResponse.json({ error: "Website cache is temporarily unavailable. Please supply the target URL or try again." }, { status: 503 });
     }
   }
 
@@ -166,28 +121,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Website slug does not match URL." }, { status: 400 });
   }
 
-  const timer = new Promise<never>((_, reject) =>
-    setTimeout(() => reject(new Error("__timeout__")), ROUTE_TIMEOUT_MS)
-  );
-
   try {
-    return await Promise.race([
-      executeWebsiteReverse({
-        slug: siteSlug,
-        targetUrl: parsed.url,
-        stream: body.stream === true,
-        force: body.force === true,
-      }),
-      timer,
-    ]);
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (msg === "__timeout__") {
-      return NextResponse.json(
-        { error: "Website reverse timed out. Try again." },
-        { status: 504 }
-      );
-    }
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return await executeWebsiteReverse({
+      slug: siteSlug,
+      targetUrl: parsed.url,
+      stream: body.stream === true,
+      force: body.force === true,
+      signal: request.signal,
+    });
+  } catch {
+    console.log("[reverse-website] request failed or reached deadline");
+    return NextResponse.json({ error: WEBSITE_REVERSE_TIMEOUT_MESSAGE }, { status: 504 });
   }
 }

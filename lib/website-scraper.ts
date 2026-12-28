@@ -3,6 +3,7 @@ import {
   scrapeWithContextDev,
 } from "@/lib/context-dev-client";
 import { scrapeWebsite } from "@/lib/firecrawl-client";
+import { withWebsiteDeadline } from "@/lib/website-reverse-deadline";
 
 export type WebsiteEvidence = {
   source: "firecrawl" | "context-dev";
@@ -29,7 +30,7 @@ export function evidenceStatusMessage(source: WebsiteEvidence["source"]): string
     : "Fetching brand identity via context.dev";
 }
 
-export async function gatherWebsiteEvidence(url: string): Promise<WebsiteEvidence> {
+export async function gatherWebsiteEvidence(url: string, signal?: AbortSignal): Promise<WebsiteEvidence> {
   const firecrawlKey = getFirecrawlApiKey();
   const contextDevKey = getContextDevApiKey();
 
@@ -43,7 +44,7 @@ export async function gatherWebsiteEvidence(url: string): Promise<WebsiteEvidenc
 
   if (firecrawlKey) {
     try {
-      const scrape = await scrapeWebsite(url);
+      const scrape = await withWebsiteDeadline(signal, 35_000, (stageSignal) => scrapeWebsite(url, stageSignal));
       if (brandingHasData(scrape.branding)) {
         return {
           source: "firecrawl",
@@ -59,14 +60,16 @@ export async function gatherWebsiteEvidence(url: string): Promise<WebsiteEvidenc
         "Firecrawl returned no branding data (site may block scraping)"
       );
     } catch (e) {
+      signal?.throwIfAborted();
       const msg = e instanceof Error ? e.message : String(e);
       errors.push(`Firecrawl: ${msg}`);
     }
   }
 
+  signal?.throwIfAborted();
   if (contextDevKey) {
     try {
-      const evidence = await scrapeWithContextDev(url);
+      const evidence = await withWebsiteDeadline(signal, 40_000, (stageSignal) => scrapeWithContextDev(url, stageSignal));
       return {
         source: "context-dev",
         branding: null,

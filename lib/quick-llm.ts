@@ -264,7 +264,8 @@ export async function callQuickLlm(
   llm: LlmTarget,
   systemPrompt: string,
   userContent: string,
-  maxCompletionTokens = 8192
+  maxCompletionTokens = 8192,
+  signal?: AbortSignal
 ): Promise<QuickLlmResult> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${llm.apiKey}`,
@@ -305,12 +306,13 @@ export async function callQuickLlm(
       method: "POST",
       headers,
       body: JSON.stringify(requestBody),
+      signal,
     });
   } catch (e) {
     const label = providerDisplayName(llm.provider);
     const message = e instanceof Error ? e.message : `${label} request failed`;
     console.log(
-      `[quick-llm] ${llm.provider}/${deploymentLabel} FAILED after ${Date.now() - startedAt}ms: ${message}`
+      `[quick-llm] ${llm.provider}/${deploymentLabel} FAILED after ${Date.now() - startedAt}ms`
     );
     return { ok: false, error: `Generation failed: ${message}`, status: 500 };
   }

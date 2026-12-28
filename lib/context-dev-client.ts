@@ -41,7 +41,7 @@ function hasUsefulEvidence(evidence: ContextDevEvidence): boolean {
   return false;
 }
 
-export async function scrapeWithContextDev(url: string): Promise<ContextDevEvidence> {
+export async function scrapeWithContextDev(url: string, signal?: AbortSignal): Promise<ContextDevEvidence> {
   const apiKey = getContextDevApiKey();
   if (!apiKey) {
     throw new Error(
@@ -55,19 +55,20 @@ export async function scrapeWithContextDev(url: string): Promise<ContextDevEvide
   }
 
   const domain = parsed.hostname;
-  const client = new ContextDev({ apiKey });
+  const client = new ContextDev({ apiKey, maxRetries: 0 });
+  const options = { signal, maxRetries: 0 };
 
   const errors: string[] = [];
 
   const [styleguideResult, brandResult, markdownResult] = await Promise.allSettled([
-    client.web.extractStyleguide({ domain, timeoutMS: 120_000 }),
-    client.brand.retrieve({ domain, type: "by_domain" }),
+    client.web.extractStyleguide({ domain, timeoutMS: 35_000 }, options),
+    client.brand.retrieve({ domain, type: "by_domain" }, options),
     client.web.webScrapeMd({
       url: parsed.url,
       includeLinks: true,
       includeImages: false,
       useMainContentOnly: true,
-    }),
+    }, options),
   ]);
 
   let styleguide: unknown = null;
@@ -103,13 +104,14 @@ export async function scrapeWithContextDev(url: string): Promise<ContextDevEvide
     errors.push(`markdown: ${msg}`);
   }
 
+  signal?.throwIfAborted();
   let screenshotUrl: string | null = null;
   try {
     const screenshot = await client.web.screenshot({
       domain,
       fullScreenshot: "false",
       handleCookiePopup: "true",
-    });
+    }, { ...options, timeout: 5_000 });
     screenshotUrl = screenshot.screenshot ?? null;
   } catch {
     // Screenshot is optional supporting evidence.

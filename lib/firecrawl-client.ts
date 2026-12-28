@@ -14,7 +14,7 @@ function getFirecrawlApiKey(): string | null {
   return process.env.FIRECRAWL_API_KEY?.trim() || null;
 }
 
-export async function scrapeWebsite(url: string): Promise<FirecrawlScrapeResult> {
+export async function scrapeWebsite(url: string, signal?: AbortSignal): Promise<FirecrawlScrapeResult> {
   const apiKey = getFirecrawlApiKey();
   if (!apiKey) {
     throw new Error(
@@ -27,6 +27,7 @@ export async function scrapeWebsite(url: string): Promise<FirecrawlScrapeResult>
   try {
     res = await fetch(FIRECRAWL_SCRAPE_URL, {
       method: "POST",
+      signal,
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
@@ -37,10 +38,10 @@ export async function scrapeWebsite(url: string): Promise<FirecrawlScrapeResult>
         onlyMainContent: true,
       }),
     });
-    console.log(`[firecrawl] scrape ${url} status=${res.status} elapsed=${Date.now() - startedAt}ms`);
+    console.log(`[firecrawl] scrape status=${res.status} elapsed=${Date.now() - startedAt}ms`);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    console.log(`[firecrawl] scrape ${url} FAILED after ${Date.now() - startedAt}ms: ${msg}`);
+    console.log(`[firecrawl] scrape FAILED after ${Date.now() - startedAt}ms`);
     throw new Error(`Firecrawl request failed: ${msg}`);
   }
 
